@@ -1,0 +1,53 @@
+@import "tailwindcss";
+
+:root {
+  --koa-canvas: #f4f7f2;
+  --koa-card: #ffffff;
+  --koa-panel: #edf4ec;
+  --koa-wood: #5a3e2e;
+  --koa-wood-active: #7c5740;
+  --koa-wood-text: #efe3d6;
+  --koa-green: #2e8555;
+  --koa-green-dark: #1e623d;
+  --koa-green-focus: #389b63;
+  --koa-chip: #e0f4e8;
+  --koa-honey: #ffe382;
+  --koa-wood-pin: #fff1d6;
+  --koa-wood-tan: #b87b3b;
+  --koa-text: #2c231d;
+  --koa-muted: #647068;
+  --koa-border: #dce6dc;
+  --koa-error-bg: #ffe8e4;
+  --koa-error-text: #d6453d;
+}
+
+@theme inline {
+  --color-koa-canvas: var(--koa-canvas);
+  --color-koa-card: var(--koa-card);
+  --color-koa-panel: var(--koa-panel);
+  --color-koa-wood: var(--koa-wood);
+  --color-koa-wood-active: var(--koa-wood-active);
+  --color-koa-wood-text: var(--koa-wood-text);
+  --color-koa-green: var(--koa-green);
+  --color-koa-green-dark: var(--koa-green-dark);
+  --color-koa-green-focus: var(--koa-green-focus);
+  --color-koa-chip: var(--koa-chip);
+  --color-koa-honey: var(--koa-honey);
+  --color-koa-wood-pin: var(--koa-wood-pin);
+  --color-koa-wood-tan: var(--koa-wood-tan);
+  --color-koa-text: var(--koa-text);
+  --color-koa-muted: var(--koa-muted);
+  --color-koa-border: var(--koa-border);
+  --color-koa-error-bg: var(--koa-error-bg);
+  --color-koa-error-text: var(--koa-error-text);
+
+  --font-display: var(--font-fredoka), "Fredoka", sans-serif;
+  --font-sans: var(--font-nunito), "Nunito", sans-serif;
+}
+
+body {
+  background-color: var(--koa-canvas);
+  color: var(--koa-text);
+  font-family: var(--font-nunito), "Nunito", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
