@@ -121,11 +121,43 @@ export default function DashboardPage() {
   // Modal Tambah Tugas & Jadwal (reuse KoaModal & KoaInput)
   const [modalOpen, setModalOpen] = useState(false);
   const [judulBaru, setJudulBaru] = useState("");
-  const [waktuBaru, setWaktuBaru] = useState("");
+  const [tanggalBaru, setTanggalBaru] = useState("");
+  const [jamBaru, setJamBaru] = useState("23:59");
   const [kategoriBaru, setKategoriBaru] =
     useState<JadwalItem["kategori"]>("Tugas");
 
+  function openTambahModal() {
+    if (!tanggalBaru) {
+      const tomorrow = new Date();
+      tomorrow.setDate(tomorrow.getDate() + 1);
+      setTanggalBaru(tomorrow.toISOString().split("T")[0]);
+    }
+    setModalOpen(true);
+  }
+
   const achievedDays = weeklyDays.filter((d) => d.selesai).length;
+
+  function formatDeadlineLabel(dateStr: string, timeStr: string): string {
+    if (!dateStr) return "Belum diatur";
+    const [year, month, day] = dateStr.split("-").map(Number);
+    const target = new Date(year, month - 1, day);
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
+    const diffDays = Math.round(
+      (target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24)
+    );
+    const jam = timeStr || "23:59";
+
+    if (diffDays === 0) return `Hari ini, ${jam}`;
+    if (diffDays === 1) return `Besok, ${jam}`;
+    if (diffDays > 1 && diffDays <= 14) return `${diffDays} hari lagi`;
+
+    return `${target.toLocaleDateString("id-ID", {
+      day: "numeric",
+      month: "short",
+    })}, ${jam}`;
+  }
 
   function handleToggleDay(key: string) {
     setWeeklyDays((prev) =>
@@ -143,18 +175,21 @@ export default function DashboardPage() {
 
   function handleTambahJadwal(e: React.FormEvent) {
     e.preventDefault();
-    if (!judulBaru.trim()) return;
+    if (!judulBaru.trim() || !tanggalBaru) return;
     setJadwalList((prev) => [
       {
         id: Date.now(),
         judul: judulBaru.trim(),
-        waktu: waktuBaru.trim() || "Minggu ini",
+        waktu: formatDeadlineLabel(tanggalBaru, jamBaru),
         kategori: kategoriBaru,
       },
       ...prev,
     ]);
     setJudulBaru("");
-    setWaktuBaru("");
+    const tomorrow = new Date();
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    setTanggalBaru(tomorrow.toISOString().split("T")[0]);
+    setJamBaru("23:59");
     setKategoriBaru("Tugas");
     setModalOpen(false);
   }
@@ -169,7 +204,7 @@ export default function DashboardPage() {
           </h2>
           <button
             type="button"
-            onClick={() => setModalOpen(true)}
+            onClick={openTambahModal}
             className="inline-flex items-center gap-1 rounded-full bg-koa-green px-3 py-1.5 text-xs font-bold text-white transition-colors hover:bg-koa-green-dark cursor-pointer"
           >
             <Plus size={13} />
@@ -515,12 +550,22 @@ export default function DashboardPage() {
                 onChange={(e) => setJudulBaru(e.target.value)}
                 required
               />
-              <KoaInput
-                label="Deadline"
-                placeholder="Contoh: Besok, 23:59"
-                value={waktuBaru}
-                onChange={(e) => setWaktuBaru(e.target.value)}
-              />
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <KoaInput
+                  label="Tanggal deadline"
+                  type="date"
+                  value={tanggalBaru}
+                  onChange={(e) => setTanggalBaru(e.target.value)}
+                  required
+                />
+                <KoaInput
+                  label="Jam"
+                  type="time"
+                  value={jamBaru}
+                  onChange={(e) => setJamBaru(e.target.value)}
+                  required
+                />
+              </div>
               <div>
                 <label className="mb-1.5 block text-[13px] font-bold text-koa-text">
                   Kategori
