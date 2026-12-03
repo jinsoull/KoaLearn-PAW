@@ -18,6 +18,13 @@ import {
 } from "lucide-react";
 import { KoalaMascot } from "@/components/auth/WoodBrandPanel";
 import {
+  AVATAR_UPDATED_EVENT,
+  DEFAULT_AVATAR_CONFIG,
+  KoalaAvatar,
+  loadAvatarConfig,
+  type KoalaAvatarConfig,
+} from "@/components/ui/KoalaAvatar";
+import {
   getAuthToken,
   getStoredUser,
   logoutRequest,
@@ -237,6 +244,9 @@ export function KoaAppShell({
   const router = useRouter();
   const pathname = usePathname();
   const [user, setUser] = useState<AuthUser | null>(null);
+  const [avatarConfig, setAvatarConfig] = useState<KoalaAvatarConfig>(
+    DEFAULT_AVATAR_CONFIG
+  );
   const [mobileOpen, setMobileOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
 
@@ -248,6 +258,14 @@ export function KoaAppShell({
       return;
     }
     setUser(stored);
+    setAvatarConfig(loadAvatarConfig());
+
+    function handleAvatarSync() {
+      setAvatarConfig(loadAvatarConfig());
+    }
+    window.addEventListener(AVATAR_UPDATED_EVENT, handleAvatarSync);
+    return () =>
+      window.removeEventListener(AVATAR_UPDATED_EVENT, handleAvatarSync);
   }, [router]);
 
   async function handleLogout() {
@@ -339,15 +357,32 @@ export function KoaAppShell({
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={handleLogout}
-          disabled={loggingOut}
-          className="flex w-full items-center justify-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold text-koa-wood-text/80 transition-colors hover:bg-white/10 hover:text-white disabled:opacity-50 cursor-pointer"
-        >
-          <LogOut size={14} />
-          <span>{loggingOut ? "Keluar..." : `Keluar (${user.name})`}</span>
-        </button>
+        <div className="flex items-center justify-between gap-2 rounded-xl bg-black/15 px-3 py-2">
+          <Link
+            href="/profil"
+            onClick={() => setMobileOpen(false)}
+            className="flex min-w-0 items-center gap-2.5"
+          >
+            <KoalaAvatar
+              outfit={avatarConfig.outfit}
+              border={avatarConfig.border}
+              anim={avatarConfig.anim}
+              size={32}
+            />
+            <span className="truncate text-xs font-bold text-white">
+              {avatarConfig.displayName || user.name}
+            </span>
+          </Link>
+          <button
+            type="button"
+            onClick={handleLogout}
+            disabled={loggingOut}
+            title="Keluar dari akun"
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-koa-wood-text/80 transition-colors hover:bg-white/10 hover:text-white disabled:opacity-50 cursor-pointer"
+          >
+            <LogOut size={14} />
+          </button>
+        </div>
       </div>
     </div>
   );

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   FileText,
@@ -14,6 +14,13 @@ import { KoaCard } from "@/components/ui/KoaCard";
 import { KoaButton } from "@/components/ui/KoaButton";
 import { KoaInput } from "@/components/ui/KoaInput";
 import { KoaModal } from "@/components/ui/KoaModal";
+import {
+  AVATAR_UPDATED_EVENT,
+  DEFAULT_AVATAR_CONFIG,
+  KoalaAvatar,
+  loadAvatarConfig,
+  type KoalaAvatarConfig,
+} from "@/components/ui/KoalaAvatar";
 import {
   FIGMA_WEEKLY_DAYS,
   WeeklyStreakCard,
@@ -117,6 +124,18 @@ export default function DashboardPage() {
     useState<WeeklyDayItem[]>(FIGMA_WEEKLY_DAYS);
   const [jadwalList, setJadwalList] = useState<JadwalItem[]>(INITIAL_JADWAL);
   const [bookmarked, setBookmarked] = useState(true);
+  const [avatarConfig, setAvatarConfig] = useState<KoalaAvatarConfig>(
+    DEFAULT_AVATAR_CONFIG
+  );
+
+  useEffect(() => {
+    setAvatarConfig(loadAvatarConfig());
+    function sync() {
+      setAvatarConfig(loadAvatarConfig());
+    }
+    window.addEventListener(AVATAR_UPDATED_EVENT, sync);
+    return () => window.removeEventListener(AVATAR_UPDATED_EVENT, sync);
+  }, []);
 
   // Modal Tambah Tugas & Jadwal (reuse KoaModal & KoaInput)
   const [modalOpen, setModalOpen] = useState(false);
@@ -363,7 +382,7 @@ export default function DashboardPage() {
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <p className="text-sm font-semibold text-koa-muted">
-                Halo, {user.name || "Koalaner"}
+                Halo, {avatarConfig.displayName || user.name || "Koalaner"}
               </p>
               <h1 className="font-display text-[26px] font-semibold leading-tight text-koa-text sm:text-[30px]">
                 Masih ngantuk? 10 menit aja.
@@ -414,7 +433,19 @@ export default function DashboardPage() {
             <div className="relative z-10 flex flex-col gap-5 md:flex-row md:items-center md:justify-between">
               <div className="flex items-center gap-5">
                 <div className="hidden shrink-0 sm:block">
-                  <SleepyHeroKoala />
+                  {avatarConfig.outfit !== "none" ||
+                  avatarConfig.border !== "none" ||
+                  avatarConfig.anim !== "diam" ? (
+                    <KoalaAvatar
+                      outfit={avatarConfig.outfit}
+                      border={avatarConfig.border}
+                      anim={avatarConfig.anim}
+                      size={82}
+                      bgClassName="bg-white/15"
+                    />
+                  ) : (
+                    <SleepyHeroKoala />
+                  )}
                 </div>
 
                 <div>
