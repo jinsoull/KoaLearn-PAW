@@ -152,15 +152,86 @@ function SidebarDoodleBg() {
   );
 }
 
+function CornerKoalaWatermark({ mood }: { mood: "star" | "wink" | "calm" }) {
+  return (
+    <svg
+      width="170"
+      height="135"
+      viewBox="0 0 170 135"
+      fill="none"
+      aria-hidden="true"
+      className="pointer-events-none fixed right-2 bottom-0 z-0 hidden select-none opacity-65 lg:block"
+    >
+      {/* Golden sparkle */}
+      <path
+        d="M28 42L31 50L39 53L31 56L28 64L25 56L17 53L25 50L28 42Z"
+        fill="#F2D16B"
+        fillOpacity="0.65"
+      />
+      {/* Left leaf */}
+      <path
+        d="M36 96C26 88 20 104 28 118C35 129 48 124 50 112C51 102 44 99 36 96Z"
+        fill="#CFE8D7"
+        stroke="#8BBF9F"
+        strokeWidth="1.8"
+      />
+      {/* Right stem & leaf */}
+      <path
+        d="M150 28C144 58 142 94 148 132"
+        stroke="#8BBF9F"
+        strokeWidth="2"
+        strokeLinecap="round"
+      />
+      <ellipse
+        cx="154"
+        cy="92"
+        rx="12"
+        ry="18"
+        transform="rotate(18 154 92)"
+        fill="#CFE8D7"
+        stroke="#8BBF9F"
+        strokeWidth="1.8"
+      />
+      {/* Koala Head */}
+      <g transform="translate(52 44) rotate(-8)">
+        <circle cx="16" cy="24" r="14" fill="#D5D8D5" stroke="#A6ABA7" strokeWidth="2" />
+        <circle cx="72" cy="24" r="14" fill="#D5D8D5" stroke="#A6ABA7" strokeWidth="2" />
+        <circle cx="16" cy="24" r="8" fill="#E9ECE9" />
+        <circle cx="72" cy="24" r="8" fill="#E9ECE9" />
+        <ellipse cx="44" cy="36" rx="28" ry="24" fill="#DFE2DF" stroke="#A6ABA7" strokeWidth="2" />
+        {mood === "star" ? (
+          <>
+            <path d="M31 28L33.5 33L38.5 35.5L33.5 38L31 43L28.5 38L23.5 35.5L28.5 33L31 28Z" fill="#D8B95B" />
+            <path d="M57 28L59.5 33L64.5 35.5L59.5 38L57 43L54.5 38L49.5 35.5L54.5 33L57 28Z" fill="#D8B95B" />
+          </>
+        ) : mood === "wink" ? (
+          <>
+            <circle cx="32" cy="34" r="3.2" fill="#8E948F" />
+            <path d="M53 31L59 34.5L53 38" stroke="#8E948F" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+          </>
+        ) : (
+          <>
+            <path d="M27 35C29.5 37.5 33.5 37.5 36 35" stroke="#8E948F" strokeWidth="2.4" strokeLinecap="round" />
+            <path d="M52 35C54.5 37.5 58.5 37.5 61 35" stroke="#8E948F" strokeWidth="2.4" strokeLinecap="round" />
+          </>
+        )}
+        <ellipse cx="44" cy="43" rx="6.5" ry="8.5" fill="#9A9E9B" />
+      </g>
+    </svg>
+  );
+}
+
 interface KoaAppShellProps {
   streakCount?: number;
   rightPanel?: React.ReactNode;
+  cornerKoala?: "star" | "wink" | "calm";
   children: (user: AuthUser) => React.ReactNode;
 }
 
 export function KoaAppShell({
   streakCount = 7,
   rightPanel,
+  cornerKoala,
   children,
 }: KoaAppShellProps) {
   const router = useRouter();
@@ -320,10 +391,13 @@ export function KoaAppShell({
       )}
 
       {/* Main Content Area */}
-      <div className="min-w-0 flex-1 xl:flex">
-        <main className="min-w-0 flex-1 px-5 py-6 sm:px-8 lg:py-8">
+      <div className="relative min-w-0 flex-1 xl:flex">
+        <main className="relative z-10 min-w-0 flex-1 px-5 py-6 sm:px-8 lg:py-8">
           {children(user)}
         </main>
+        {cornerKoala && !rightPanel && (
+          <CornerKoalaWatermark mood={cornerKoala} />
+        )}
 
         {/* Optional Bullet-Journal Right Panel (300px sesuai Figma) */}
         {rightPanel && (

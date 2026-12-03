@@ -1,0 +1,582 @@
+"use client";
+
+import React, { useState } from "react";
+import { ArrowLeft, Plus } from "lucide-react";
+import { KoaAppShell } from "@/components/layout/KoaAppShell";
+import { KoaCard } from "@/components/ui/KoaCard";
+import { KoaBadge } from "@/components/ui/KoaBadge";
+import { KoaButton } from "@/components/ui/KoaButton";
+import { KoaInput } from "@/components/ui/KoaInput";
+import { KoaModal } from "@/components/ui/KoaModal";
+import {
+  INITIAL_QUIZ_HISTORY,
+  INITIAL_QUIZ_SETS,
+  type QuizHistoryItem,
+  type QuizSet,
+} from "@/lib/studyData";
+
+type QuizMode = "list" | "play" | "result";
+
+export default function KuisPage() {
+  const [quizSets, setQuizSets] = useState<QuizSet[]>(INITIAL_QUIZ_SETS);
+  const [history, setHistory] =
+    useState<QuizHistoryItem[]>(INITIAL_QUIZ_HISTORY);
+
+  const [mode, setMode] = useState<QuizMode>("list");
+  const [activeQuiz, setActiveQuiz] = useState<QuizSet | null>(null);
+  const [currentIdx, setCurrentIdx] = useState(0);
+  const [answers, setAnswers] = useState<Record<number, "A" | "B" | "C" | "D">>(
+    {}
+  );
+  const [lastScore, setLastScore] = useState(0);
+  const [exitConfirmOpen, setExitConfirmOpen] = useState(false);
+
+  // Modal Buat / Edit Kuis
+  const [createOpen, setCreateOpen] = useState(false);
+  const [newTitle, setNewTitle] = useState("");
+  const [newMatkul, setNewMatkul] = useState("Basis Data");
+  const [newQuestion, setNewQuestion] = useState("");
+  const [optA, setOptA] = useState("");
+  const [optB, setOptB] = useState("");
+  const [optC, setOptC] = useState("");
+  const [optD, setOptD] = useState("");
+  const [newKunci, setNewKunci] = useState<"A" | "B" | "C" | "D">("A");
+  const [formError, setFormError] = useState("");
+
+  function startQuiz(quiz: QuizSet) {
+    setActiveQuiz(quiz);
+    setCurrentIdx(0);
+    setAnswers({});
+    setMode("play");
+  }
+
+  function finishQuiz() {
+    if (!activeQuiz) return;
+    const total = activeQuiz.soal.length;
+    const correct = activeQuiz.soal.filter(
+      (q) => answers[q.id] === q.kunci
+    ).length;
+    const score = Math.round((correct / total) * 100);
+    setLastScore(score);
+
+    setQuizSets((prev) =>
+      prev.map((q) =>
+        q.id === activeQuiz.id
+          ? {
+              ...q,
+              skorTerbaik:
+                q.skorTerbaik === null ? score : Math.max(q.skorTerbaik, score),
+            }
+          : q
+      )
+    );
+
+    const todayLabel = new Date().toLocaleDateString("id-ID", {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+    });
+
+    setHistory((prev) => [
+      {
+        id: Date.now(),
+        judul: activeQuiz.judul,
+        mataKuliah: activeQuiz.mataKuliah,
+        tanggal: todayLabel,
+        skor: score,
+      },
+      ...prev,
+    ]);
+    setMode("result");
+  }
+
+  function handleBackFromPlay() {
+    if (Object.keys(answers).length > 0) {
+      setExitConfirmOpen(true);
+    } else {
+      setMode("list");
+    }
+  }
+
+  function handleCreateQuiz(e: React.FormEvent) {
+    e.preventDefault();
+    if (!newTitle.trim() || !newQuestion.trim() || !optA.trim() || !optB.trim()) {
+      setFormError("Judul kuis, pertanyaan, serta minimal opsi A dan B wajib diisi.");
+      return;
+    }
+    const created: QuizSet = {
+      id: Date.now(),
+      mataKuliah: newMatkul.trim() || "Umum",
+      judul: newTitle.trim(),
+      skorTerbaik: null,
+      soal: [
+        {
+          id: 1,
+          ringkasan: newQuestion.trim().slice(0, 48),
+          pertanyaan: newQuestion.trim(),
+          opsi: [
+            { kode: "A", teks: optA.trim() },
+            { kode: "B", teks: optB.trim() },
+            { kode: "C", teks: optC.trim() || "Opsi C" },
+            { kode: "D", teks: optD.trim() || "Opsi D" },
+          ],
+          kunci: newKunci,
+        },
+      ],
+    };
+    setQuizSets((prev) => [created, ...prev]);
+    setNewTitle("");
+    setNewQuestion("");
+    setOptA("");
+    setOptB("");
+    setOptC("");
+    setOptD("");
+    setNewKunci("A");
+    setFormError("");
+    setCreateOpen(false);
+  }
+
+  return (
+    <KoaAppShell cornerKoala={mode === "play" ? undefined : "star"}>
+      {() => (
+        <div className="mx-auto max-w-[1140px]">
+          {/* MODE 1: DAFTAR & RIWAYAT KUIS (06 - Kuis) */}
+          {mode === "list" && (
+            <div className="space-y-6">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <h1 className="font-display text-[28px] font-semibold text-koa-text">
+                  Kuis pilihan ganda
+                </h1>
+                <KoaButton
+                  variant="primary"
+                  onClick={() => setCreateOpen(true)}
+                  className="h-11 rounded-xl px-5"
+                >
+                  <Plus size={16} />
+                  <span>Buat kuis baru</span>
+                </KoaButton>
+              </div>
+
+              {/* 3-Card Grid Daftar Kuis */}
+              <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
+                {quizSets.map((quiz) => (
+                  <KoaCard key={quiz.id} className="flex flex-col justify-between p-6">
+                    <div>
+                      <KoaBadge variant="wood" className="bg-[#FDF0D5] text-[#6F4817]">
+                        {quiz.mataKuliah}
+                      </KoaBadge>
+                      <h2 className="mt-4 font-display text-[19px] font-semibold text-koa-text">
+                        {quiz.judul}
+                      </h2>
+                      <p className="mt-1.5 text-xs font-semibold text-koa-muted">
+                        {quiz.soal.length} soal ·{" "}
+                        {quiz.skorTerbaik !== null
+                          ? `Skor terbaik ${quiz.skorTerbaik}`
+                          : "Belum dikerjakan"}
+                      </p>
+                    </div>
+
+                    <div className="mt-5 flex items-center gap-2.5">
+                      <KoaButton
+                        variant="primary"
+                        onClick={() => startQuiz(quiz)}
+                        className="h-10 rounded-xl px-5 text-sm"
+                      >
+                        Mulai kuis
+                      </KoaButton>
+                      <KoaButton
+                        variant="outline"
+                        onClick={() => {
+                          setNewTitle(quiz.judul);
+                          setNewMatkul(quiz.mataKuliah);
+                          setCreateOpen(true);
+                        }}
+                        className="h-10 rounded-xl px-4 text-sm"
+                      >
+                        Edit
+                      </KoaButton>
+                    </div>
+                  </KoaCard>
+                ))}
+              </div>
+
+              {/* Riwayat Skor Kuis */}
+              <KoaCard className="p-6">
+                <h2 className="mb-4 font-display text-[18px] font-semibold text-koa-text">
+                  Riwayat skor kuis
+                </h2>
+
+                <div className="space-y-3">
+                  {history.map((item) => {
+                    const isHigh = item.skor >= 80;
+                    return (
+                      <div
+                        key={item.id}
+                        className={`flex items-center justify-between gap-4 rounded-2xl px-5 py-3.5 ${
+                          isHigh ? "bg-[#E2F4EA]" : "bg-white"
+                        }`}
+                      >
+                        <div>
+                          <p className="text-[14px] font-bold text-koa-text">
+                            {item.judul}
+                          </p>
+                          <p className="mt-0.5 text-xs font-semibold text-koa-muted">
+                            {item.mataKuliah} · {item.tanggal}
+                          </p>
+                        </div>
+                        <span
+                          className={`font-display text-base font-semibold ${
+                            isHigh ? "text-koa-green-dark" : "text-koa-text"
+                          }`}
+                        >
+                          {item.skor} / 100
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </KoaCard>
+            </div>
+          )}
+
+          {/* MODE 2: KERJAKAN KUIS (07 - Kerjakan Kuis) */}
+          {mode === "play" && activeQuiz && (
+            <div className="space-y-5">
+              <div className="flex items-center justify-between gap-3">
+                <button
+                  type="button"
+                  onClick={handleBackFromPlay}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-koa-chip px-4 py-2 text-xs font-bold text-koa-green-dark transition-colors hover:bg-[#CBEED9] cursor-pointer"
+                >
+                  <ArrowLeft size={14} />
+                  <span>Kembali</span>
+                </button>
+
+                <span className="rounded-full bg-koa-green px-4 py-2 text-xs font-bold text-white">
+                  Kuis: {activeQuiz.judul}
+                </span>
+              </div>
+
+              {(() => {
+                const soal = activeQuiz.soal[currentIdx];
+                const selected = answers[soal.id];
+                const progressPct = Math.round(
+                  ((currentIdx + 1) / activeQuiz.soal.length) * 100
+                );
+                const isLast = currentIdx === activeQuiz.soal.length - 1;
+
+                return (
+                  <KoaCard className="p-7 sm:p-8">
+                    <p className="text-xs font-extrabold uppercase tracking-wide text-koa-muted">
+                      SOAL {currentIdx + 1} DARI {activeQuiz.soal.length}
+                    </p>
+
+                    <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-[#E3EBE4]">
+                      <div
+                        className="h-full rounded-full bg-koa-green transition-all"
+                        style={{ width: `${progressPct}%` }}
+                      />
+                    </div>
+
+                    <h2 className="mt-6 font-display text-[22px] font-semibold leading-snug text-koa-text">
+                      {soal.pertanyaan}
+                    </h2>
+
+                    <div className="mt-5 space-y-3">
+                      {soal.opsi.map((op) => {
+                        const isSelected = selected === op.kode;
+                        return (
+                          <button
+                            key={op.kode}
+                            type="button"
+                            onClick={() =>
+                              setAnswers((prev) => ({
+                                ...prev,
+                                [soal.id]: op.kode,
+                              }))
+                            }
+                            className={`flex w-full items-center rounded-2xl border px-5 py-4 text-left text-sm transition-all cursor-pointer ${
+                              isSelected
+                                ? "border-koa-green bg-[#E2F4EA] font-bold text-koa-text"
+                                : "border-koa-border bg-white font-semibold text-koa-text hover:border-koa-green/40 hover:bg-koa-canvas/60"
+                            }`}
+                          >
+                            <span>
+                              {op.kode}. {op.teks}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <div className="mt-7 flex items-center justify-between">
+                      <KoaButton
+                        variant="outline"
+                        disabled={currentIdx === 0}
+                        onClick={() => setCurrentIdx((i) => Math.max(0, i - 1))}
+                        className="h-11 rounded-xl px-5"
+                      >
+                        Sebelumnya
+                      </KoaButton>
+
+                      {isLast ? (
+                        <KoaButton
+                          variant="primary"
+                          disabled={!selected}
+                          onClick={finishQuiz}
+                          className="h-11 rounded-xl px-6"
+                        >
+                          Selesai &amp; Lihat Skor
+                        </KoaButton>
+                      ) : (
+                        <KoaButton
+                          variant="primary"
+                          onClick={() =>
+                            setCurrentIdx((i) =>
+                              Math.min(activeQuiz.soal.length - 1, i + 1)
+                            )
+                          }
+                          className="h-11 rounded-xl px-6"
+                        >
+                          Lanjut
+                        </KoaButton>
+                      )}
+                    </div>
+                  </KoaCard>
+                );
+              })()}
+            </div>
+          )}
+
+          {/* MODE 3: HASIL KUIS & REVIEW SOAL (07a - Hasil Kuis) */}
+          {mode === "result" && activeQuiz && (
+            <div className="space-y-6">
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                <h1 className="font-display text-[28px] font-semibold text-koa-text">
+                  Hasil kuis
+                </h1>
+                <KoaBadge variant="wood" className="bg-[#FDF0D5] px-4 py-2 text-[#6F4817]">
+                  {activeQuiz.mataKuliah} · {activeQuiz.judul}
+                </KoaBadge>
+              </div>
+
+              <KoaCard className="px-6 py-9 text-center">
+                <KoaBadge variant="green" className="px-4 py-1.5 text-[11px] uppercase tracking-wide">
+                  SKOR OTOMATIS · TERSIMPAN KE RIWAYAT
+                </KoaBadge>
+
+                <p className="mt-4 font-display text-5xl font-semibold text-koa-green">
+                  {lastScore} / 100
+                </p>
+
+                {(() => {
+                  const benar = activeQuiz.soal.filter(
+                    (q) => answers[q.id] === q.kunci
+                  ).length;
+                  const salah = activeQuiz.soal.length - benar;
+                  return (
+                    <p className="mt-2.5 text-sm font-semibold text-koa-muted">
+                      {benar} jawaban benar · {salah} jawaban salah · Streak
+                      belajar hari ini tercatat ✓
+                    </p>
+                  );
+                })()}
+
+                <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+                  <KoaButton
+                    variant="outline"
+                    onClick={() => startQuiz(activeQuiz)}
+                    className="h-11 rounded-xl px-5"
+                  >
+                    Ulangi kuis
+                  </KoaButton>
+                  <KoaButton
+                    variant="primary"
+                    onClick={() => setMode("list")}
+                    className="h-11 rounded-xl px-5"
+                  >
+                    Kembali ke daftar kuis
+                  </KoaButton>
+                </div>
+              </KoaCard>
+
+              {/* Review soal */}
+              <KoaCard className="p-6">
+                <h2 className="mb-4 font-display text-[18px] font-semibold text-koa-text">
+                  Review soal
+                </h2>
+
+                <div className="space-y-2.5">
+                  {activeQuiz.soal.map((q, idx) => {
+                    const userAns = answers[q.id] ?? "-";
+                    const isCorrect = userAns === q.kunci;
+                    return (
+                      <div
+                        key={q.id}
+                        className={`flex flex-col justify-between gap-1 rounded-2xl border px-4 py-3 text-sm sm:flex-row sm:items-center ${
+                          isCorrect
+                            ? "border-[#84C9A1] bg-[#E2F4EA]"
+                            : "border-[#E99A95] bg-[#FDECEB]"
+                        }`}
+                      >
+                        <span className="font-bold text-koa-text">
+                          Soal {idx + 1} · {q.ringkasan}
+                        </span>
+                        <span
+                          className={`text-xs font-bold ${
+                            isCorrect
+                              ? "text-koa-green-dark"
+                              : "text-koa-error-text"
+                          }`}
+                        >
+                          {isCorrect
+                            ? `Jawaban kamu: ${userAns} · Benar`
+                            : `Jawaban kamu: ${userAns} · Kunci: ${q.kunci}`}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </KoaCard>
+            </div>
+          )}
+
+          {/* Modal Konfirmasi Keluar Kuis */}
+          <KoaModal
+            open={exitConfirmOpen}
+            title="Keluar dari kuis?"
+            subtitle="Jawaban yang sudah dipilih pada sesi ini belum disimpan ke riwayat skor."
+            onClose={() => setExitConfirmOpen(false)}
+            maxWidthClass="max-w-md"
+          >
+            <div className="flex justify-end gap-2.5 pt-2">
+              <KoaButton
+                variant="outline"
+                onClick={() => setExitConfirmOpen(false)}
+              >
+                Lanjutkan kuis
+              </KoaButton>
+              <KoaButton
+                variant="danger"
+                onClick={() => {
+                  setExitConfirmOpen(false);
+                  setMode("list");
+                }}
+              >
+                Keluar
+              </KoaButton>
+            </div>
+          </KoaModal>
+
+          {/* Modal Buat Kuis Baru */}
+          <KoaModal
+            open={createOpen}
+            title="Buat kuis baru"
+            subtitle="Tambahkan kuis pilihan ganda untuk latihan mandiri."
+            onClose={() => {
+              setCreateOpen(false);
+              setFormError("");
+            }}
+          >
+            <form onSubmit={handleCreateQuiz} className="space-y-3.5">
+              {formError && (
+                <div className="rounded-xl bg-koa-error-bg px-3.5 py-2.5 text-xs font-bold text-koa-error-text">
+                  {formError}
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <KoaInput
+                  label="Judul kuis"
+                  placeholder="Contoh: Relasi & ERD"
+                  value={newTitle}
+                  onChange={(e) => setNewTitle(e.target.value)}
+                  required
+                />
+                <KoaInput
+                  label="Mata kuliah"
+                  placeholder="Contoh: Basis Data"
+                  value={newMatkul}
+                  onChange={(e) => setNewMatkul(e.target.value)}
+                  required
+                />
+              </div>
+
+              <KoaInput
+                label="Pertanyaan soal 1"
+                placeholder="Tulis pertanyaan pilihan ganda..."
+                value={newQuestion}
+                onChange={(e) => setNewQuestion(e.target.value)}
+                required
+              />
+
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                <KoaInput
+                  label="Opsi A"
+                  placeholder="Jawaban A"
+                  value={optA}
+                  onChange={(e) => setOptA(e.target.value)}
+                  required
+                />
+                <KoaInput
+                  label="Opsi B"
+                  placeholder="Jawaban B"
+                  value={optB}
+                  onChange={(e) => setOptB(e.target.value)}
+                  required
+                />
+                <KoaInput
+                  label="Opsi C"
+                  placeholder="Jawaban C"
+                  value={optC}
+                  onChange={(e) => setOptC(e.target.value)}
+                />
+                <KoaInput
+                  label="Opsi D"
+                  placeholder="Jawaban D"
+                  value={optD}
+                  onChange={(e) => setOptD(e.target.value)}
+                />
+              </div>
+
+              <div>
+                <span className="mb-1.5 block text-[13px] font-bold text-koa-text">
+                  Kunci jawaban
+                </span>
+                <div className="flex gap-2">
+                  {(["A", "B", "C", "D"] as const).map((k) => (
+                    <button
+                      key={k}
+                      type="button"
+                      onClick={() => setNewKunci(k)}
+                      className={`h-9 w-11 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+                        newKunci === k
+                          ? "bg-koa-green text-white"
+                          : "bg-koa-panel text-koa-muted hover:text-koa-text"
+                      }`}
+                    >
+                      {k}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <KoaButton
+                  type="button"
+                  variant="outline"
+                  onClick={() => setCreateOpen(false)}
+                >
+                  Batal
+                </KoaButton>
+                <KoaButton type="submit" variant="primary">
+                  Simpan kuis
+                </KoaButton>
+              </div>
+            </form>
+          </KoaModal>
+        </div>
+      )}
+    </KoaAppShell>
+  );
+}
