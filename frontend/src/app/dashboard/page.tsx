@@ -1,371 +1,562 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import Link from "next/link";
 import {
-  ArrowRight,
-  BookOpen,
-  CalendarClock,
-  CheckCircle2,
-  ClipboardCheck,
-  Flame,
+  FileText,
   Layers,
+  Plus,
+  Star,
   Timer,
 } from "lucide-react";
 import { KoaAppShell } from "@/components/layout/KoaAppShell";
 import { KoaCard } from "@/components/ui/KoaCard";
-import { KoaBadge } from "@/components/ui/KoaBadge";
 import { KoaButton } from "@/components/ui/KoaButton";
-import { KoalaMascot } from "@/components/auth/WoodBrandPanel";
-import { WeeklyStreakCard } from "@/components/dashboard/WeeklyStreakCard";
+import { KoaInput } from "@/components/ui/KoaInput";
+import { KoaModal } from "@/components/ui/KoaModal";
 import {
-  DEFAULT_WEEKLY_STREAK,
-  INITIAL_MATA_KULIAH,
-  INITIAL_TUGAS,
-  loadWeeklyStreak,
-  saveWeeklyStreak,
-  type StreakDay,
-  type TugasItem,
-} from "@/lib/studyData";
+  FIGMA_WEEKLY_DAYS,
+  WeeklyStreakCard,
+  type WeeklyDayItem,
+} from "@/components/dashboard/WeeklyStreakCard";
+
+interface JadwalItem {
+  id: number;
+  judul: string;
+  waktu: string;
+  kategori: "Tugas" | "UTS" | "UAS";
+}
+
+const INITIAL_JADWAL: JadwalItem[] = [
+  { id: 1, judul: "Laporan praktikum", waktu: "Besok, 23:59", kategori: "Tugas" },
+  { id: 2, judul: "UTS Basis Data", waktu: "3 hari lagi", kategori: "UTS" },
+  { id: 3, judul: "UAS Web (PAW)", waktu: "2 minggu lagi", kategori: "UAS" },
+];
+
+function SleepyHeroKoala() {
+  return (
+    <svg width="82" height="82" viewBox="0 0 82 82" fill="none" aria-hidden="true">
+      <circle cx="17" cy="36" r="14" fill="#B6C0B8" />
+      <circle cx="65" cy="36" r="14" fill="#B6C0B8" />
+      <circle cx="17" cy="36" r="8" fill="#DCE2DD" />
+      <circle cx="65" cy="36" r="8" fill="#DCE2DD" />
+      <ellipse cx="41" cy="44" rx="25" ry="22" fill="#C2CCC4" />
+      <path d="M28 41C30 43.5 33 43.5 35 41" stroke="#36423A" strokeWidth="2.6" strokeLinecap="round" />
+      <path d="M47 41C49 43.5 52 43.5 54 41" stroke="#36423A" strokeWidth="2.6" strokeLinecap="round" />
+      <ellipse cx="41" cy="49" rx="5.5" ry="7.2" fill="#3D4640" />
+    </svg>
+  );
+}
+
+function PeekingKoalaWidget({
+  achievedDays,
+}: {
+  achievedDays: number;
+}) {
+  return (
+    <div className="relative pt-11">
+      {/* Peeking Koala Head */}
+      <svg
+        width="124"
+        height="72"
+        viewBox="0 0 124 72"
+        fill="none"
+        aria-hidden="true"
+        className="pointer-events-none absolute top-0 left-1/2 z-10 -translate-x-1/2"
+      >
+        {/* Sparkle */}
+        <path
+          d="M95 8L97 14L103 16L97 18L95 24L93 18L87 16L93 14L95 8Z"
+          fill="#F2C84B"
+        />
+        {/* Ears */}
+        <circle cx="28" cy="34" r="16" fill="#BDB9B4" stroke="#4D423C" strokeWidth="2" />
+        <circle cx="96" cy="34" r="16" fill="#BDB9B4" stroke="#4D423C" strokeWidth="2" />
+        <circle cx="28" cy="34" r="9" fill="#EBD8CF" />
+        <circle cx="96" cy="34" r="9" fill="#EBD8CF" />
+        {/* Head */}
+        <path
+          d="M32 58C32 36 44 22 62 22C80 22 92 36 92 58"
+          fill="#C5C0BA"
+          stroke="#4D423C"
+          strokeWidth="2"
+        />
+        {/* Eyes (left open, right wink) */}
+        <circle cx="50" cy="42" r="3" fill="#2C231D" />
+        <path
+          d="M71 39L77 42.5L71 46"
+          stroke="#2C231D"
+          strokeWidth="2.4"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        {/* Nose */}
+        <ellipse cx="62" cy="49" rx="5.5" ry="7" fill="#3F332C" />
+        {/* Paws gripping top border */}
+        <ellipse cx="39" cy="59" rx="9" ry="5.5" fill="#C5C0BA" stroke="#4D423C" strokeWidth="1.8" />
+        <ellipse cx="85" cy="59" rx="9" ry="5.5" fill="#C5C0BA" stroke="#4D423C" strokeWidth="1.8" />
+      </svg>
+
+      {/* Cream Target Card */}
+      <div className="relative rounded-2xl border-[1.8px] border-[#D49F3F] bg-[#FFF8DF] px-4 pt-6 pb-4 text-center shadow-[0_4px_14px_rgba(184,123,59,0.12)]">
+        <p className="font-display text-sm font-semibold text-[#6F4817]">
+          Target hari ini · {achievedDays}/7 hari
+        </p>
+        <p className="mt-1.5 text-xs leading-relaxed text-[#7E633D]">
+          {achievedDays >= 7
+            ? "Keren! Target belajar minggu ini sudah penuh!"
+            : "1 sesi Pomodoro (25m) lagi biar streak minggu ini penuh!"}
+        </p>
+      </div>
+    </div>
+  );
+}
 
 export default function DashboardPage() {
-  const [streakDays, setStreakDays] = useState<StreakDay[]>(
-    DEFAULT_WEEKLY_STREAK
-  );
-  const [tugasList, setTugasList] = useState<TugasItem[]>(INITIAL_TUGAS);
+  const [weeklyDays, setWeeklyDays] =
+    useState<WeeklyDayItem[]>(FIGMA_WEEKLY_DAYS);
+  const [jadwalList, setJadwalList] = useState<JadwalItem[]>(INITIAL_JADWAL);
+  const [bookmarked, setBookmarked] = useState(true);
 
-  useEffect(() => {
-    setStreakDays(loadWeeklyStreak());
-  }, []);
+  // Modal Tambah Tugas & Jadwal (reuse KoaModal & KoaInput)
+  const [modalOpen, setModalOpen] = useState(false);
+  const [judulBaru, setJudulBaru] = useState("");
+  const [waktuBaru, setWaktuBaru] = useState("");
+  const [kategoriBaru, setKategoriBaru] =
+    useState<JadwalItem["kategori"]>("Tugas");
 
-  function handleCheckInToday() {
-    setStreakDays((prev) => {
-      const updated = prev.map((day) => {
-        if (!day.isToday) return day;
-        const nextDone = !day.selesai;
+  const achievedDays = weeklyDays.filter((d) => d.selesai).length;
+
+  function handleToggleDay(key: string) {
+    setWeeklyDays((prev) =>
+      prev.map((d) => {
+        if (d.key !== key) return d;
+        const nextSelesai = !d.selesai;
         return {
-          ...day,
-          selesai: nextDone,
-          menit: nextDone ? 30 : 0,
-          mood: nextDone ? ("semangat" as const) : ("fokus" as const),
+          ...d,
+          selesai: nextSelesai,
+          menit: nextSelesai ? (d.menit || 25) : 0,
         };
-      });
-      saveWeeklyStreak(updated);
-      return updated;
-    });
-  }
-
-  function toggleTugas(id: number) {
-    setTugasList((prev) =>
-      prev.map((item) =>
-        item.id === id ? { ...item, selesai: !item.selesai } : item
-      )
+      })
     );
   }
 
-  const activeStreak = streakDays.filter((d) => d.selesai).length;
-  const pendingTugas = tugasList.filter((t) => !t.selesai).length;
+  function handleTambahJadwal(e: React.FormEvent) {
+    e.preventDefault();
+    if (!judulBaru.trim()) return;
+    setJadwalList((prev) => [
+      {
+        id: Date.now(),
+        judul: judulBaru.trim(),
+        waktu: waktuBaru.trim() || "Minggu ini",
+        kategori: kategoriBaru,
+      },
+      ...prev,
+    ]);
+    setJudulBaru("");
+    setWaktuBaru("");
+    setKategoriBaru("Tugas");
+    setModalOpen(false);
+  }
+
+  const rightPanel = (
+    <div className="space-y-6 pb-10">
+      {/* Tugas & jadwal */}
+      <section>
+        <div className="mb-3 flex items-center justify-between">
+          <h2 className="font-display text-[17px] font-semibold text-koa-text">
+            Tugas &amp; jadwal
+          </h2>
+          <button
+            type="button"
+            onClick={() => setModalOpen(true)}
+            className="inline-flex items-center gap-1 rounded-full bg-koa-green px-3 py-1.5 text-xs font-bold text-white transition-colors hover:bg-koa-green-dark cursor-pointer"
+          >
+            <Plus size={13} />
+            <span>Tambah</span>
+          </button>
+        </div>
+
+        <div className="space-y-2.5">
+          {jadwalList.map((item) => {
+            const barColor =
+              item.kategori === "Tugas"
+                ? "bg-koa-green"
+                : item.kategori === "UTS"
+                  ? "bg-[#E2AD3B]"
+                  : "bg-[#D95A52]";
+            const pillStyle =
+              item.kategori === "Tugas"
+                ? "bg-[#DCF3E6] text-koa-green-dark"
+                : item.kategori === "UTS"
+                  ? "bg-[#FDF0D5] text-[#8E611B]"
+                  : "bg-[#FCE4E2] text-[#B83B35]";
+
+            return (
+              <div
+                key={item.id}
+                className="flex items-center justify-between gap-2 rounded-2xl border border-koa-border/80 bg-white px-3 py-2.5 shadow-[0_2px_8px_rgba(44,35,29,0.03)]"
+              >
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <span
+                    className={`h-8 w-1.5 shrink-0 rounded-full ${barColor}`}
+                  />
+                  <div className="min-w-0">
+                    <p className="truncate text-[13px] font-bold text-koa-text">
+                      {item.judul}
+                    </p>
+                    <p className="text-[11px] font-semibold text-koa-muted">
+                      {item.waktu}
+                    </p>
+                  </div>
+                </div>
+
+                <span
+                  className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-bold ${pillStyle}`}
+                >
+                  {item.kategori}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Ringkasan kamu (2x2 stat cards dengan lingkaran pastel pojok kanan atas) */}
+      <section>
+        <h2 className="mb-3 font-display text-[17px] font-semibold text-koa-text">
+          Ringkasan kamu
+        </h2>
+
+        <div className="grid grid-cols-2 gap-2.5">
+          <div className="relative overflow-hidden rounded-2xl border border-koa-border/80 bg-white p-3.5">
+            <span className="pointer-events-none absolute -top-4 -right-4 h-12 w-12 rounded-full bg-[#DCF3E6]" />
+            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#E4F5EC] text-koa-green">
+              <Star size={14} />
+            </span>
+            <p className="mt-2.5 font-display text-[17px] font-semibold text-koa-text">
+              86 / 100
+            </p>
+            <p className="text-[11px] font-semibold text-koa-muted">Skor kuis</p>
+          </div>
+
+          <div className="relative overflow-hidden rounded-2xl border border-koa-border/80 bg-white p-3.5">
+            <span className="pointer-events-none absolute -top-4 -right-4 h-12 w-12 rounded-full bg-[#EFE4D8]" />
+            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#F5ECE2] text-koa-wood">
+              <FileText size={14} />
+            </span>
+            <p className="mt-2.5 font-display text-[17px] font-semibold text-koa-text">
+              24 file
+            </p>
+            <p className="text-[11px] font-semibold text-koa-muted">
+              Total materi
+            </p>
+          </div>
+
+          <div className="relative overflow-hidden rounded-2xl border border-koa-border/80 bg-white p-3.5">
+            <span className="pointer-events-none absolute -top-4 -right-4 h-12 w-12 rounded-full bg-[#FDF0D5]" />
+            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#FEF3DC] text-[#B87B3B]">
+              <Layers size={14} />
+            </span>
+            <p className="mt-2.5 font-display text-[17px] font-semibold text-koa-text">
+              48 / 60
+            </p>
+            <p className="text-[11px] font-semibold text-koa-muted">
+              Kartu hafal
+            </p>
+          </div>
+
+          <div className="relative overflow-hidden rounded-2xl border border-koa-border/80 bg-white p-3.5">
+            <span className="pointer-events-none absolute -top-4 -right-4 h-12 w-12 rounded-full bg-[#DCF3E6]" />
+            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#E4F5EC] text-koa-green">
+              <Timer size={14} />
+            </span>
+            <p className="mt-2.5 font-display text-[17px] font-semibold text-koa-text">
+              12j 45m
+            </p>
+            <p className="text-[11px] font-semibold text-koa-muted">Pomodoro</p>
+          </div>
+        </div>
+      </section>
+
+      {/* Peeking Koala Goal Widget */}
+      <PeekingKoalaWidget achievedDays={achievedDays} />
+
+      {/* Decorative bottom-right eucalyptus doodle */}
+      <svg
+        width="130"
+        height="130"
+        viewBox="0 0 130 130"
+        fill="none"
+        aria-hidden="true"
+        className="pointer-events-none fixed right-0 bottom-0 hidden opacity-70 xl:block"
+      >
+        <circle cx="110" cy="110" r="90" fill="#D5ECDD" fillOpacity="0.55" />
+        <path
+          d="M114 26C98 58 92 92 94 126"
+          stroke="#7CB692"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+        />
+        <ellipse
+          cx="82"
+          cy="76"
+          rx="10"
+          ry="16"
+          transform="rotate(-24 82 76)"
+          stroke="#7CB692"
+          strokeWidth="1.6"
+        />
+        <ellipse
+          cx="108"
+          cy="104"
+          rx="9"
+          ry="15"
+          transform="rotate(20 108 104)"
+          stroke="#7CB692"
+          strokeWidth="1.6"
+        />
+      </svg>
+    </div>
+  );
 
   return (
-    <KoaAppShell
-      title="Beranda"
-      subtitle="Pantau progres belajar, streak mingguan, dan jadwal tugasmu."
-    >
+    <KoaAppShell streakCount={achievedDays + 1} rightPanel={rightPanel}>
       {(user) => (
         <div className="space-y-6">
-          {/* Hero Welcome Card dengan Koala Mengintip */}
-          <KoaCard variant="green" className="overflow-hidden">
-            <div className="relative z-10 flex flex-col justify-between gap-5 md:flex-row md:items-center">
-              <div className="max-w-xl">
-                <KoaBadge variant="honey" className="mb-3">
-                  <Flame size={13} />
-                  <span>Target harian · 45 menit/hari</span>
-                </KoaBadge>
-                <h2 className="font-display text-2xl font-semibold leading-snug text-white sm:text-[28px]">
-                  Halo, {user.name}! Siap lanjut belajar hari ini?
+          {/* Greeting Row */}
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className="text-sm font-semibold text-koa-muted">
+                Halo, {user.name || "Koalaner"}
+              </p>
+              <h1 className="font-display text-[26px] font-semibold leading-tight text-koa-text sm:text-[30px]">
+                Masih ngantuk? 10 menit aja.
+              </h1>
+            </div>
+
+            <Link href="/kuis" className="shrink-0">
+              <KoaButton variant="primary" className="h-11 rounded-xl px-5">
+                Buat kuis baru
+              </KoaButton>
+            </Link>
+          </div>
+
+          {/* Streak Hero Banner (Persis Figma) */}
+          <div className="relative overflow-hidden rounded-[22px] bg-[#2D8656] px-6 py-6 text-white shadow-[0_8px_22px_rgba(45,134,86,0.22)]">
+            {/* Decorative Koala & Eucalyptus line art */}
+            <svg
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 h-full w-full"
+              viewBox="0 0 836 182"
+              fill="none"
+              preserveAspectRatio="xMidYMid slice"
+            >
+              <path
+                d="M726 8C744 48 756 88 752 132"
+                stroke="#FFFFFF"
+                strokeOpacity="0.16"
+                strokeWidth="2"
+                strokeLinecap="round"
+              />
+              <ellipse
+                cx="724"
+                cy="66"
+                rx="13"
+                ry="20"
+                transform="rotate(-24 724 66)"
+                stroke="#FFFFFF"
+                strokeOpacity="0.18"
+                strokeWidth="1.6"
+              />
+              <g opacity="0.18" transform="translate(465 92)">
+                <circle cx="12" cy="18" r="10" stroke="#FFFFFF" strokeWidth="1.8" />
+                <circle cx="52" cy="18" r="10" stroke="#FFFFFF" strokeWidth="1.8" />
+                <ellipse cx="32" cy="28" rx="20" ry="17" stroke="#FFFFFF" strokeWidth="1.8" />
+              </g>
+            </svg>
+
+            <div className="relative z-10 flex flex-col gap-5 md:flex-row md:items-center md:justify-between">
+              <div className="flex items-center gap-5">
+                <div className="hidden shrink-0 sm:block">
+                  <SleepyHeroKoala />
+                </div>
+
+                <div>
+                  <p className="text-[11px] font-extrabold uppercase tracking-wider text-koa-honey">
+                    STREAK BELAJAR AKTIF
+                  </p>
+                  <h2 className="mt-1 font-display text-2xl font-semibold text-white">
+                    {achievedDays + 1} Hari Belajar Beruntun
+                  </h2>
+                  <p className="mt-1 max-w-md text-[13px] leading-relaxed text-white/88">
+                    Dihitung otomatis dari kuis &amp; sesi Pomodoro. Selesaikan
+                    1 sesi lagi hari ini.
+                  </p>
+
+                  {/* Yellow Progress Bar */}
+                  <div className="mt-3.5 h-2 w-full max-w-[320px] overflow-hidden rounded-full bg-black/20">
+                    <div
+                      className="h-full rounded-full bg-koa-honey transition-all"
+                      style={{ width: `${Math.round((achievedDays / 7) * 100)}%` }}
+                    />
+                  </div>
+                  <p className="mt-1.5 text-xs font-bold text-koa-honey">
+                    {achievedDays} dari 7 hari minggu ini
+                  </p>
+                </div>
+              </div>
+
+              <Link href="/pomodoro" className="shrink-0">
+                <button
+                  type="button"
+                  className="inline-flex h-11 items-center justify-center rounded-xl bg-koa-honey px-5 text-sm font-extrabold text-koa-wood shadow-sm transition-colors hover:bg-[#F7D768] cursor-pointer"
+                >
+                  Mulai Pomodoro
+                </button>
+              </Link>
+            </div>
+          </div>
+
+          {/* 2-Card Grid (Lanjutkan belajar + Kuis & Flashcard) */}
+          <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+            {/* Lanjutkan belajar */}
+            <KoaCard className="flex flex-col justify-between p-6">
+              <div>
+                <h2 className="font-display text-[18px] font-semibold text-koa-text">
+                  Lanjutkan belajar
                 </h2>
-                <p className="mt-1.5 text-sm leading-relaxed text-white/90">
-                  Kamu sudah menjaga streak{" "}
-                  <strong className="text-koa-honey">
-                    {activeStreak} hari
-                  </strong>{" "}
-                  minggu ini. Lanjutkan latihan kuis atau buka flashcard biar
-                  materi makin nempel!
+                <p className="mt-3 text-[15px] font-bold text-koa-text">
+                  Bab 4 - Normalisasi Basis Data.pdf
+                </p>
+                <p className="mt-1 text-xs font-semibold text-koa-muted">
+                  12 halaman · Basis Data · terakhir dibuka kemarin
                 </p>
 
-                <div className="mt-5 flex flex-wrap gap-2.5">
-                  <Link href="/kuis">
-                    <KoaButton
-                      variant="brown"
-                      className="h-10 bg-koa-wood px-4 text-sm hover:bg-koa-wood-active"
-                    >
-                      <ClipboardCheck size={16} />
-                      <span>Mulai Kuis</span>
-                    </KoaButton>
-                  </Link>
-                  <Link href="/flashcard">
-                    <KoaButton
-                      variant="mint"
-                      className="h-10 bg-white/95 px-4 text-sm text-koa-green-dark hover:bg-white"
-                    >
-                      <Layers size={16} />
-                      <span>Buka Flashcard</span>
-                    </KoaButton>
-                  </Link>
+                <div className="mt-4 h-2 w-full overflow-hidden rounded-full bg-[#E3EBE4]">
+                  <div className="h-full w-[38%] rounded-full bg-koa-green" />
                 </div>
               </div>
 
-              {/* Peeking Koala Illustration */}
-              <div className="hidden shrink-0 items-end md:flex">
-                <div className="relative flex h-32 w-32 items-center justify-center rounded-3xl bg-white/15 ring-1 ring-white/25 backdrop-blur-[2px]">
-                  <KoalaMascot size={96} />
+              <div className="mt-4 flex flex-wrap items-center gap-2">
+                <Link
+                  href="/mata-kuliah"
+                  className="inline-flex items-center rounded-full bg-koa-chip px-4 py-1.5 text-xs font-bold text-koa-green-dark transition-colors hover:bg-[#CBEED9]"
+                >
+                  Preview PDF
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => setBookmarked((b) => !b)}
+                  className={`inline-flex items-center gap-1 rounded-full px-4 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
+                    bookmarked
+                      ? "bg-[#FDF0D5] text-[#6E4815]"
+                      : "bg-koa-panel text-koa-muted"
+                  }`}
+                >
+                  <span>{bookmarked ? "★ Bookmark" : "☆ Bookmark"}</span>
+                </button>
+              </div>
+            </KoaCard>
+
+            {/* Kuis & Flashcard */}
+            <KoaCard className="p-6">
+              <h2 className="font-display text-[18px] font-semibold text-koa-text">
+                Kuis &amp; Flashcard
+              </h2>
+              <p className="mt-2 text-xs leading-relaxed text-koa-muted">
+                Uji pemahaman materi kuliah dengan kuis pilihan ganda atau kartu
+                bolak-balik.
+              </p>
+
+              <div className="mt-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[13.5px] font-bold text-koa-text">
+                    Kuis Normalisasi (10 soal)
+                  </span>
+                  <Link
+                    href="/kuis"
+                    className="rounded-full bg-koa-chip px-4 py-1.5 text-xs font-bold text-koa-green-dark transition-colors hover:bg-[#CBEED9]"
+                  >
+                    Mulai
+                  </Link>
+                </div>
+
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[13.5px] font-bold text-koa-text">
+                    Flashcard Basis Data (12/15)
+                  </span>
+                  <Link
+                    href="/flashcard"
+                    className="rounded-full bg-koa-chip px-4 py-1.5 text-xs font-bold text-koa-green-dark transition-colors hover:bg-[#CBEED9]"
+                  >
+                    Belajar
+                  </Link>
                 </div>
               </div>
-            </div>
-          </KoaCard>
-
-          {/* 4 Stat Summary Cards */}
-          <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
-            <KoaCard className="p-4 sm:p-5">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-koa-muted">
-                  Streak Belajar
-                </span>
-                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-koa-honey/60 text-koa-wood">
-                  <Flame size={18} />
-                </span>
-              </div>
-              <p className="mt-3 font-display text-2xl font-semibold text-koa-text">
-                {activeStreak} Hari
-              </p>
-              <p className="mt-0.5 text-xs font-semibold text-koa-green">
-                Konsisten minggu ini
-              </p>
-            </KoaCard>
-
-            <KoaCard className="p-4 sm:p-5">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-koa-muted">
-                  Kuis Selesai
-                </span>
-                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-koa-chip text-koa-green">
-                  <ClipboardCheck size={18} />
-                </span>
-              </div>
-              <p className="mt-3 font-display text-2xl font-semibold text-koa-text">
-                8 / 12
-              </p>
-              <p className="mt-0.5 text-xs font-semibold text-koa-muted">
-                Rata-rata skor 86%
-              </p>
-            </KoaCard>
-
-            <KoaCard className="p-4 sm:p-5">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-koa-muted">
-                  Flashcard Hafal
-                </span>
-                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-koa-wood-pin text-koa-wood">
-                  <Layers size={18} />
-                </span>
-              </div>
-              <p className="mt-3 font-display text-2xl font-semibold text-koa-text">
-                42 Kartu
-              </p>
-              <p className="mt-0.5 text-xs font-semibold text-koa-muted">
-                Dari 3 dek aktif
-              </p>
-            </KoaCard>
-
-            <KoaCard className="p-4 sm:p-5">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-koa-muted">
-                  Tugas Aktif
-                </span>
-                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-koa-error-bg text-koa-error-text">
-                  <CalendarClock size={18} />
-                </span>
-              </div>
-              <p className="mt-3 font-display text-2xl font-semibold text-koa-text">
-                {pendingTugas} Tugas
-              </p>
-              <p className="mt-0.5 text-xs font-semibold text-koa-muted">
-                {tugasList.length - pendingTugas} sudah selesai
-              </p>
             </KoaCard>
           </div>
 
-          {/* Weekly Streak Widget */}
-          <WeeklyStreakCard
-            days={streakDays}
-            onCheckInToday={handleCheckInToday}
-          />
+          {/* Jejak belajar minggu ini (7 stiker ekspresi Koala) */}
+          <WeeklyStreakCard days={weeklyDays} onToggleDay={handleToggleDay} />
 
-          {/* Lower 2-column Grid: Mata Kuliah & Tugas / Akses Cepat */}
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-            {/* Lanjutkan Mata Kuliah */}
-            <KoaCard className="lg:col-span-7">
-              <div className="mb-4 flex items-center justify-between">
-                <div>
-                  <h2 className="font-display text-lg font-semibold text-koa-text">
-                    Lanjutkan Mata Kuliah
-                  </h2>
-                  <p className="text-xs text-koa-muted">
-                    Materi kuliah yang terakhir kamu pelajari
-                  </p>
-                </div>
-                <Link
-                  href="/mata-kuliah"
-                  className="inline-flex items-center gap-1 text-xs font-bold text-koa-green hover:underline"
-                >
-                  <span>Lihat semua</span>
-                  <ArrowRight size={14} />
-                </Link>
-              </div>
-
-              <div className="space-y-3">
-                {INITIAL_MATA_KULIAH.map((mk) => {
-                  const pct = Math.round(
-                    (mk.selesaiMateri / mk.totalMateri) * 100
-                  );
-                  return (
-                    <div
-                      key={mk.id}
-                      className="rounded-2xl border border-koa-border bg-koa-canvas/60 p-4 transition-colors hover:border-koa-green/40"
-                    >
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="flex items-center gap-3">
-                          <div
-                            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white"
-                            style={{ backgroundColor: mk.warna }}
-                          >
-                            <BookOpen size={18} />
-                          </div>
-                          <div>
-                            <p className="text-xs font-bold text-koa-muted">
-                              {mk.kode} · {mk.terakhirDibuka}
-                            </p>
-                            <h3 className="font-display text-base font-semibold text-koa-text">
-                              {mk.nama}
-                            </h3>
-                          </div>
-                        </div>
-                        <KoaBadge variant="green">{pct}%</KoaBadge>
-                      </div>
-
-                      <div className="mt-3">
-                        <div className="h-2 w-full overflow-hidden rounded-full bg-koa-border/70">
-                          <div
-                            className="h-full rounded-full bg-koa-green transition-all"
-                            style={{ width: `${pct}%` }}
-                          />
-                        </div>
-                        <p className="mt-1.5 text-xs font-semibold text-koa-muted">
-                          {mk.selesaiMateri} dari {mk.totalMateri} materi
-                          selesai
-                        </p>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </KoaCard>
-
-            {/* Tugas Mendatang & Shortcut Pomodoro */}
-            <div className="space-y-6 lg:col-span-5">
-              <KoaCard watermark>
-                <div className="mb-4 flex items-center justify-between">
-                  <div>
-                    <h2 className="font-display text-lg font-semibold text-koa-text">
-                      Daftar Tugas
-                    </h2>
-                    <p className="text-xs text-koa-muted">
-                      Klik tugas untuk menandai selesai
-                    </p>
-                  </div>
-                  <Link
-                    href="/kalender"
-                    className="inline-flex items-center gap-1 text-xs font-bold text-koa-green hover:underline"
-                  >
-                    <span>Kalender</span>
-                    <ArrowRight size={14} />
-                  </Link>
-                </div>
-
-                <div className="space-y-2.5">
-                  {tugasList.map((tugas) => (
+          {/* Modal Tambah Tugas & Jadwal */}
+          <KoaModal
+            open={modalOpen}
+            title="Tambah Tugas & Jadwal"
+            subtitle="Catat deadline baru biar nggak kelewat."
+            onClose={() => setModalOpen(false)}
+          >
+            <form onSubmit={handleTambahJadwal} className="space-y-4">
+              <KoaInput
+                label="Judul tugas / ujian"
+                placeholder="Contoh: Laporan Praktikum PAW"
+                value={judulBaru}
+                onChange={(e) => setJudulBaru(e.target.value)}
+                required
+              />
+              <KoaInput
+                label="Deadline"
+                placeholder="Contoh: Besok, 23:59"
+                value={waktuBaru}
+                onChange={(e) => setWaktuBaru(e.target.value)}
+              />
+              <div>
+                <label className="mb-1.5 block text-[13px] font-bold text-koa-text">
+                  Kategori
+                </label>
+                <div className="flex gap-2">
+                  {(["Tugas", "UTS", "UAS"] as const).map((kat) => (
                     <button
-                      key={tugas.id}
+                      key={kat}
                       type="button"
-                      onClick={() => toggleTugas(tugas.id)}
-                      className="flex w-full items-start gap-3 rounded-2xl border border-koa-border bg-koa-canvas/60 p-3.5 text-left transition-colors hover:border-koa-green/40 cursor-pointer"
+                      onClick={() => setKategoriBaru(kat)}
+                      className={`rounded-full px-4 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
+                        kategoriBaru === kat
+                          ? "bg-koa-green text-white"
+                          : "bg-koa-panel text-koa-muted hover:text-koa-text"
+                      }`}
                     >
-                      <CheckCircle2
-                        size={19}
-                        className={`mt-0.5 shrink-0 ${
-                          tugas.selesai ? "text-koa-green" : "text-koa-border"
-                        }`}
-                      />
-                      <div className="min-w-0 flex-1">
-                        <p
-                          className={`text-sm font-bold ${
-                            tugas.selesai
-                              ? "text-koa-muted line-through"
-                              : "text-koa-text"
-                          }`}
-                        >
-                          {tugas.judul}
-                        </p>
-                        <div className="mt-1 flex flex-wrap items-center gap-2">
-                          <span className="text-xs text-koa-muted">
-                            {tugas.mataKuliah}
-                          </span>
-                          <KoaBadge
-                            variant={
-                              tugas.selesai
-                                ? "muted"
-                                : tugas.prioritas === "tinggi"
-                                  ? "danger"
-                                  : "wood"
-                            }
-                            className="px-2 py-0.5 text-[11px]"
-                          >
-                            {tugas.selesai ? "Selesai" : tugas.deadline}
-                          </KoaBadge>
-                        </div>
-                      </div>
+                      {kat}
                     </button>
                   ))}
                 </div>
-              </KoaCard>
+              </div>
 
-              <KoaCard variant="wood">
-                <div className="flex items-center justify-between gap-4">
-                  <div>
-                    <p className="text-xs font-bold uppercase tracking-wide text-koa-honey">
-                      Sesi Fokus 25 Menit
-                    </p>
-                    <h3 className="mt-1 font-display text-lg font-semibold text-white">
-                      Pomodoro Kepala Koala
-                    </h3>
-                    <p className="mt-1 text-xs leading-relaxed text-koa-wood-text">
-                      Atur ritme belajar 25 menit fokus dan 5 menit istirahat
-                      biar nggak gampang capek.
-                    </p>
-                  </div>
-                  <Link href="/pomodoro" className="shrink-0">
-                    <KoaButton
-                      variant="primary"
-                      className="h-10 px-4 text-xs sm:text-sm"
-                    >
-                      <Timer size={16} />
-                      <span>Mulai</span>
-                    </KoaButton>
-                  </Link>
-                </div>
-              </KoaCard>
-            </div>
-          </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <KoaButton
+                  type="button"
+                  variant="outline"
+                  onClick={() => setModalOpen(false)}
+                >
+                  Batal
+                </KoaButton>
+                <KoaButton type="submit" variant="primary">
+                  Simpan Jadwal
+                </KoaButton>
+              </div>
+            </form>
+          </KoaModal>
         </div>
       )}
     </KoaAppShell>
