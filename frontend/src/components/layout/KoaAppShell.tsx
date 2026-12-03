@@ -1,0 +1,347 @@
+"use client";
+
+import React, { useEffect, useState } from "react";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import {
+  BookOpen,
+  CalendarDays,
+  CheckSquare,
+  Home,
+  Layers,
+  LogOut,
+  Menu,
+  Shield,
+  Timer,
+  User,
+  X,
+} from "lucide-react";
+import { KoalaMascot } from "@/components/auth/WoodBrandPanel";
+import {
+  getAuthToken,
+  getStoredUser,
+  logoutRequest,
+  type AuthUser,
+} from "@/lib/api";
+
+export interface NavItem {
+  label: string;
+  href: string;
+  icon: React.ComponentType<{ size?: number; className?: string }>;
+}
+
+const NAV_ITEMS: NavItem[] = [
+  { label: "Beranda", href: "/dashboard", icon: Home },
+  { label: "Materi", href: "/mata-kuliah", icon: BookOpen },
+  { label: "Kuis", href: "/kuis", icon: CheckSquare },
+  { label: "Flashcard", href: "/flashcard", icon: Layers },
+  { label: "Kalender", href: "/kalender", icon: CalendarDays },
+  { label: "Pomodoro", href: "/pomodoro", icon: Timer },
+  { label: "Profil", href: "/profil", icon: User },
+  { label: "Admin", href: "/admin", icon: Shield },
+];
+
+function SidebarDoodleBg() {
+  return (
+    <svg
+      className="pointer-events-none absolute inset-0 h-full w-full select-none"
+      viewBox="0 0 232 900"
+      fill="none"
+      preserveAspectRatio="xMidYMid slice"
+      aria-hidden="true"
+    >
+      {/* Top-right eucalyptus branch & soft circle */}
+      <circle cx="218" cy="70" r="56" fill="#FFFFFF" opacity="0.04" />
+      <path
+        d="M224 14C206 54 198 104 196 154"
+        stroke="#FFFFFF"
+        strokeOpacity="0.16"
+        strokeWidth="2"
+        strokeLinecap="round"
+      />
+      <ellipse
+        cx="184"
+        cy="82"
+        rx="13"
+        ry="21"
+        transform="rotate(-24 184 82)"
+        fill="#FFFFFF"
+        fillOpacity="0.08"
+        stroke="#FFFFFF"
+        strokeOpacity="0.16"
+        strokeWidth="1.5"
+      />
+      <ellipse
+        cx="212"
+        cy="122"
+        rx="12"
+        ry="19"
+        transform="rotate(20 212 122)"
+        fill="#FFFFFF"
+        fillOpacity="0.08"
+        stroke="#FFFFFF"
+        strokeOpacity="0.16"
+        strokeWidth="1.5"
+      />
+
+      {/* Sparkles */}
+      <path
+        d="M184 206L187 215L196 218L187 221L184 230L181 221L172 218L181 215L184 206Z"
+        fill="#FFE382"
+        fillOpacity="0.55"
+      />
+      <path
+        d="M46 644L48.5 651.5L56 654L48.5 656.5L46 664L43.5 656.5L36 654L43.5 651.5L46 644Z"
+        fill="#FFE382"
+        fillOpacity="0.5"
+      />
+      <circle cx="194" cy="638" r="3" fill="#FFE382" fillOpacity="0.45" />
+
+      {/* Mid-right Koala outline */}
+      <g opacity="0.18" transform="translate(154 294) rotate(-8)">
+        <circle cx="10" cy="14" r="9" stroke="#FFFFFF" strokeWidth="1.6" />
+        <circle cx="44" cy="14" r="9" stroke="#FFFFFF" strokeWidth="1.6" />
+        <ellipse cx="27" cy="24" rx="18" ry="15" stroke="#FFFFFF" strokeWidth="1.6" />
+        <circle cx="21" cy="22" r="1.5" fill="#FFFFFF" />
+        <circle cx="33" cy="22" r="1.5" fill="#FFFFFF" />
+        <ellipse cx="27" cy="26" rx="3" ry="4" stroke="#FFFFFF" strokeWidth="1.4" />
+      </g>
+
+      {/* Bottom-left eucalyptus branch */}
+      <circle cx="8" cy="560" r="64" fill="#FFFFFF" opacity="0.04" />
+      <path
+        d="M6 480C22 528 30 578 24 634"
+        stroke="#FFFFFF"
+        strokeOpacity="0.16"
+        strokeWidth="2"
+        strokeLinecap="round"
+      />
+      <ellipse
+        cx="38"
+        cy="546"
+        rx="12"
+        ry="19"
+        transform="rotate(24 38 546)"
+        fill="#FFFFFF"
+        fillOpacity="0.08"
+        stroke="#FFFFFF"
+        strokeOpacity="0.16"
+        strokeWidth="1.5"
+      />
+      <ellipse
+        cx="14"
+        cy="594"
+        rx="12"
+        ry="18"
+        transform="rotate(-18 14 594)"
+        fill="#FFFFFF"
+        fillOpacity="0.08"
+        stroke="#FFFFFF"
+        strokeOpacity="0.16"
+        strokeWidth="1.5"
+      />
+
+      {/* Lower-right Koala outline */}
+      <g opacity="0.16" transform="translate(142 696) rotate(8)">
+        <circle cx="10" cy="14" r="9" stroke="#FFFFFF" strokeWidth="1.6" />
+        <circle cx="44" cy="14" r="9" stroke="#FFFFFF" strokeWidth="1.6" />
+        <ellipse cx="27" cy="24" rx="18" ry="15" stroke="#FFFFFF" strokeWidth="1.6" />
+        <ellipse cx="27" cy="26" rx="3" ry="4" stroke="#FFFFFF" strokeWidth="1.4" />
+      </g>
+    </svg>
+  );
+}
+
+interface KoaAppShellProps {
+  streakCount?: number;
+  rightPanel?: React.ReactNode;
+  children: (user: AuthUser) => React.ReactNode;
+}
+
+export function KoaAppShell({
+  streakCount = 7,
+  rightPanel,
+  children,
+}: KoaAppShellProps) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
+
+  useEffect(() => {
+    const token = getAuthToken();
+    const stored = getStoredUser();
+    if (!token || !stored) {
+      router.replace("/login");
+      return;
+    }
+    setUser(stored);
+  }, [router]);
+
+  async function handleLogout() {
+    setLoggingOut(true);
+    await logoutRequest();
+    router.replace("/login");
+  }
+
+  if (!user) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-koa-canvas">
+        <div className="flex items-center gap-3 rounded-2xl border border-koa-border bg-koa-card px-5 py-3 text-sm font-semibold text-koa-muted">
+          <KoalaMascot size={32} />
+          <span>Memuat ruang belajar...</span>
+        </div>
+      </div>
+    );
+  }
+
+  const sidebarContent = (
+    <div className="relative flex h-full flex-col justify-between overflow-hidden bg-koa-wood text-white">
+      <SidebarDoodleBg />
+
+      <div className="relative z-10">
+        {/* Brand */}
+        <div className="flex items-center justify-between px-5 pt-7 pb-6">
+          <Link
+            href="/dashboard"
+            className="flex items-center gap-2.5"
+            onClick={() => setMobileOpen(false)}
+          >
+            <KoalaMascot size={36} />
+            <span className="font-display text-[22px] font-semibold tracking-tight text-white">
+              KoaLearn
+            </span>
+          </Link>
+
+          <button
+            type="button"
+            onClick={() => setMobileOpen(false)}
+            aria-label="Tutup menu"
+            className="flex h-9 w-9 items-center justify-center rounded-xl text-koa-wood-text hover:bg-white/10 lg:hidden cursor-pointer"
+          >
+            <X size={20} />
+          </button>
+        </div>
+
+        {/* Navigation */}
+        <nav aria-label="Navigasi utama" className="space-y-1 px-3">
+          {NAV_ITEMS.map((item) => {
+            const Icon = item.icon;
+            const isActive =
+              pathname === item.href ||
+              (item.href !== "/dashboard" && pathname.startsWith(item.href));
+
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                onClick={() => setMobileOpen(false)}
+                className={`flex items-center gap-3 rounded-xl px-4 py-2.5 text-[14px] font-semibold transition-all ${
+                  isActive
+                    ? "bg-koa-wood-active text-white shadow-[0_2px_8px_rgba(0,0,0,0.12)]"
+                    : "text-koa-wood-text/90 hover:bg-white/8 hover:text-white"
+                }`}
+              >
+                <Icon
+                  size={17}
+                  className={isActive ? "text-white" : "text-koa-wood-text/80"}
+                />
+                <span>{item.label}</span>
+              </Link>
+            );
+          })}
+        </nav>
+      </div>
+
+      {/* Bottom Streak Card (sesuai Figma) + Tombol Keluar ringkas */}
+      <div className="relative z-10 space-y-2.5 p-4">
+        <div className="rounded-2xl bg-[#70503D]/90 p-4 ring-1 ring-white/10">
+          <p className="text-xs font-semibold text-koa-wood-text/85">
+            Streak kamu
+          </p>
+          <p className="mt-1 font-display text-[26px] font-semibold leading-none text-white">
+            {streakCount} hari
+          </p>
+          <p className="mt-2 text-xs font-semibold text-koa-honey">
+            Sedikit-sedikit, asal jalan.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={handleLogout}
+          disabled={loggingOut}
+          className="flex w-full items-center justify-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold text-koa-wood-text/80 transition-colors hover:bg-white/10 hover:text-white disabled:opacity-50 cursor-pointer"
+        >
+          <LogOut size={14} />
+          <span>{loggingOut ? "Keluar..." : `Keluar (${user.name})`}</span>
+        </button>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="min-h-screen bg-koa-canvas text-koa-text lg:flex">
+      {/* Desktop Sidebar (232px sesuai Figma) */}
+      <aside className="hidden lg:sticky lg:top-0 lg:block lg:h-screen lg:w-[232px] lg:shrink-0">
+        {sidebarContent}
+      </aside>
+
+      {/* Mobile Topbar */}
+      <header className="sticky top-0 z-30 flex items-center justify-between bg-koa-wood px-4 py-3 text-white shadow-sm lg:hidden">
+        <Link href="/dashboard" className="flex items-center gap-2.5">
+          <KoalaMascot size={30} />
+          <span className="font-display text-lg font-semibold">KoaLearn</span>
+        </Link>
+        <button
+          type="button"
+          onClick={() => setMobileOpen(true)}
+          aria-label="Buka menu navigasi"
+          className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/10 text-white cursor-pointer"
+        >
+          <Menu size={20} />
+        </button>
+      </header>
+
+      {/* Mobile Drawer */}
+      {mobileOpen && (
+        <div
+          className="fixed inset-0 z-40 bg-koa-text/50 lg:hidden"
+          onClick={() => setMobileOpen(false)}
+        >
+          <div
+            className="h-full w-[248px] max-w-[82vw]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {sidebarContent}
+          </div>
+        </div>
+      )}
+
+      {/* Main Content Area */}
+      <div className="min-w-0 flex-1 xl:flex">
+        <main className="min-w-0 flex-1 px-5 py-6 sm:px-8 lg:py-8">
+          {children(user)}
+        </main>
+
+        {/* Optional Bullet-Journal Right Panel (300px sesuai Figma) */}
+        {rightPanel && (
+          <aside className="relative overflow-hidden border-t border-koa-border bg-[#ECF4EC] px-5 py-6 xl:w-[300px] xl:shrink-0 xl:border-t-0 xl:border-l">
+            {/* Subtle bullet-journal dot grid */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 opacity-60"
+              style={{
+                backgroundImage:
+                  "radial-gradient(#B9CDBB 1.2px, transparent 1.2px)",
+                backgroundSize: "22px 22px",
+              }}
+            />
+            <div className="relative z-10">{rightPanel}</div>
+          </aside>
+        )}
+      </div>
+    </div>
+  );
+}
