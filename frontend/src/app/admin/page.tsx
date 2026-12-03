@@ -55,18 +55,30 @@ export default function AdminPage() {
   const [namaBaru, setNamaBaru] = useState("");
   const [dosenBaru, setDosenBaru] = useState("");
 
-  function toggleRole(id: number) {
+  // Modal Konfirmasi Ubah Role & Hapus Pengguna (anti salah klik)
+  const [pendingRoleUser, setPendingRoleUser] = useState<AdminUser | null>(
+    null
+  );
+  const [pendingDeleteUser, setPendingDeleteUser] = useState<AdminUser | null>(
+    null
+  );
+
+  function confirmToggleRole() {
+    if (!pendingRoleUser) return;
     setUsers((prev) =>
       prev.map((u) =>
-        u.id === id
+        u.id === pendingRoleUser.id
           ? { ...u, role: u.role === "Admin" ? "Mahasiswa" : "Admin" }
           : u
       )
     );
+    setPendingRoleUser(null);
   }
 
-  function deleteUser(id: number) {
-    setUsers((prev) => prev.filter((u) => u.id !== id));
+  function confirmDeleteUser() {
+    if (!pendingDeleteUser) return;
+    setUsers((prev) => prev.filter((u) => u.id !== pendingDeleteUser.id));
+    setPendingDeleteUser(null);
   }
 
   function handleAddMatkul(e: React.FormEvent) {
@@ -165,14 +177,14 @@ export default function AdminPage() {
                       </span>
                       <button
                         type="button"
-                        onClick={() => toggleRole(u.id)}
+                        onClick={() => setPendingRoleUser(u)}
                         className="rounded-full bg-koa-chip px-3.5 py-1.5 text-xs font-bold text-koa-green-dark transition-colors hover:bg-[#CBEED9] cursor-pointer"
                       >
                         Ubah role
                       </button>
                       <button
                         type="button"
-                        onClick={() => deleteUser(u.id)}
+                        onClick={() => setPendingDeleteUser(u)}
                         className="rounded-full bg-[#FDECEB] px-3.5 py-1.5 text-xs font-bold text-[#C9433B] transition-colors hover:bg-[#FADAD7] cursor-pointer"
                       >
                         Hapus
@@ -212,6 +224,83 @@ export default function AdminPage() {
               </div>
             )}
           </KoaCard>
+
+          {/* Modal Konfirmasi Ubah Role */}
+          <KoaModal
+            open={Boolean(pendingRoleUser)}
+            title="Konfirmasi ubah role"
+            subtitle="Perubahan hak akses berlaku segera setelah dikonfirmasi."
+            onClose={() => setPendingRoleUser(null)}
+            maxWidthClass="max-w-md"
+          >
+            {pendingRoleUser && (
+              <div className="space-y-4">
+                <div className="rounded-2xl border border-koa-border bg-koa-canvas p-4 text-sm">
+                  <p className="font-bold text-koa-text">
+                    {pendingRoleUser.nama}
+                  </p>
+                  <p className="text-xs text-koa-muted">
+                    {pendingRoleUser.email}
+                  </p>
+                  <p className="mt-2.5 text-xs font-semibold text-koa-text">
+                    Role akan diubah dari{" "}
+                    <span className="font-extrabold text-koa-wood">
+                      {pendingRoleUser.role}
+                    </span>{" "}
+                    menjadi{" "}
+                    <span className="font-extrabold text-koa-green">
+                      {pendingRoleUser.role === "Admin" ? "Mahasiswa" : "Admin"}
+                    </span>
+                    .
+                  </p>
+                </div>
+                <div className="flex justify-end gap-2">
+                  <KoaButton
+                    variant="outline"
+                    onClick={() => setPendingRoleUser(null)}
+                  >
+                    Batal
+                  </KoaButton>
+                  <KoaButton variant="primary" onClick={confirmToggleRole}>
+                    Ya, ubah role
+                  </KoaButton>
+                </div>
+              </div>
+            )}
+          </KoaModal>
+
+          {/* Modal Konfirmasi Hapus Pengguna */}
+          <KoaModal
+            open={Boolean(pendingDeleteUser)}
+            title="Hapus pengguna?"
+            subtitle="Tindakan ini akan menghapus akun dari daftar pengguna aktif."
+            onClose={() => setPendingDeleteUser(null)}
+            maxWidthClass="max-w-md"
+          >
+            {pendingDeleteUser && (
+              <div className="space-y-4">
+                <div className="rounded-2xl border border-[#E99A95] bg-[#FDECEB] p-4 text-sm">
+                  <p className="font-bold text-koa-text">
+                    {pendingDeleteUser.nama}
+                  </p>
+                  <p className="text-xs text-koa-muted">
+                    {pendingDeleteUser.email} · {pendingDeleteUser.role}
+                  </p>
+                </div>
+                <div className="flex justify-end gap-2">
+                  <KoaButton
+                    variant="outline"
+                    onClick={() => setPendingDeleteUser(null)}
+                  >
+                    Batal
+                  </KoaButton>
+                  <KoaButton variant="danger" onClick={confirmDeleteUser}>
+                    Ya, hapus pengguna
+                  </KoaButton>
+                </div>
+              </div>
+            )}
+          </KoaModal>
 
           {/* Modal Tambah Mata Kuliah */}
           <KoaModal
