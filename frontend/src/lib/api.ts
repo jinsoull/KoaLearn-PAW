@@ -1,4 +1,4 @@
-const API_URL =
+export const API_URL =
   process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000/api";
 
 export interface AuthUser {
@@ -16,6 +16,7 @@ export interface AuthResponse {
 export interface ApiError {
   message: string;
   errors?: Record<string, string[]>;
+  status?: number;
 }
 
 const TOKEN_KEY = "koalearn_token";
@@ -49,14 +50,17 @@ export function clearAuthSession() {
   localStorage.removeItem(USER_KEY);
 }
 
-async function apiFetch<T>(
+export async function apiFetch<T>(
   endpoint: string,
   options: RequestInit = {}
 ): Promise<T> {
   const token = getAuthToken();
   const headers: Record<string, string> = {
     Accept: "application/json",
-    "Content-Type": "application/json",
+    // FormData harus dibiarkan tanpa Content-Type supaya browser mengisi boundary.
+    ...(options.body instanceof FormData
+      ? {}
+      : { "Content-Type": "application/json" }),
     ...(options.headers as Record<string, string>),
   };
   if (token) {
@@ -81,6 +85,7 @@ async function apiFetch<T>(
     throw {
       message: json.message || "Terjadi kesalahan pada server.",
       errors: json.errors,
+      status: res.status,
     } as ApiError;
   }
 
