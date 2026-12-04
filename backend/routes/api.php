@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AdminController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\FlashcardController;
@@ -10,6 +11,7 @@ use App\Http\Controllers\MateriController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\StreakController;
 use App\Http\Controllers\TugasController;
+use App\Http\Middleware\EnsureUserIsAdmin;
 use Illuminate\Support\Facades\Route;
 
 Route::post('/register', [AuthController::class, 'register']);
@@ -60,4 +62,10 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::patch('/materi/{id}/bookmark', [MateriController::class, 'toggleBookmark']);
     Route::get('/materi/{id}/file', [MateriController::class, 'download'])->name('api.materi.file');
     Route::delete('/materi/{id}', [MateriController::class, 'destroy']);
+
+    Route::middleware(EnsureUserIsAdmin::class)->prefix('admin')->group(function () {
+        Route::get('/users', [AdminController::class, 'index']);
+        Route::patch('/users/{id}', [AdminController::class, 'updateRole']);
+        Route::delete('/users/{id}', [AdminController::class, 'destroy']);
+    });
 });
