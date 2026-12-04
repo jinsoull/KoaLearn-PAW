@@ -6,6 +6,7 @@ use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\FlashcardController;
 use App\Http\Controllers\KuisController;
 use App\Http\Controllers\StreakController;
+use App\Http\Controllers\TugasController;
 use Illuminate\Support\Facades\Route;
 
 Route::post('/register', [AuthController::class, 'register']);
@@ -35,4 +36,10 @@ Route::middleware('auth:sanctum')->group(function () {
 
     // Fitur 10: Streak Belajar (query data)
     Route::get('/streak', [StreakController::class, 'index']);
+
+    // Task Tracker / Kalender
+    Route::get('/tugas', [TugasController::class, 'index']);
+    Route::post('/tugas', [TugasController::class, 'store']);
+    Route::patch('/tugas/{id}', [TugasController::class, 'update']);
+    Route::delete('/tugas/{id}', [TugasController::class, 'destroy']);
 });
