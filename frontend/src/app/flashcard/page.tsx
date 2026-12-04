@@ -28,12 +28,13 @@ export default function FlashcardPage() {
   const [sessionDone, setSessionDone] = useState(false);
   const [savingDeck, setSavingDeck] = useState(false);
 
-  // Modal Buat Set Kartu
+  // Modal Buat Set Kartu (mendukung banyak kartu)
   const [modalOpen, setModalOpen] = useState(false);
   const [deckJudul, setDeckJudul] = useState("");
   const [deckMatkul, setDeckMatkul] = useState("Basis Data");
-  const [kartuDepan, setKartuDepan] = useState("");
-  const [kartuBelakang, setKartuBelakang] = useState("");
+  const [draftCards, setDraftCards] = useState<
+    { depan: string; belakang: string }[]
+  >([{ depan: "", belakang: "" }]);
 
   useEffect(() => {
     let active = true;
@@ -91,19 +92,20 @@ export default function FlashcardPage() {
 
   async function handleCreateDeck(e: React.FormEvent) {
     e.preventDefault();
-    if (!deckJudul.trim() || !kartuDepan.trim() || !kartuBelakang.trim()) return;
+    const validCards = draftCards.filter(
+      (c) => c.depan.trim() && c.belakang.trim()
+    );
+    if (!deckJudul.trim() || validCards.length === 0) return;
 
     setSavingDeck(true);
     try {
       const res = await createFlashcardDeckApi({
         judul: deckJudul.trim(),
         mata_kuliah: deckMatkul.trim() || "Umum",
-        kartu: [
-          {
-            depan: kartuDepan.trim(),
-            belakang: kartuBelakang.trim(),
-          },
-        ],
+        kartu: validCards.map((c) => ({
+          depan: c.depan.trim(),
+          belakang: c.belakang.trim(),
+        })),
       });
       setDecks((prev) => [res.deck, ...prev]);
       setActiveDeckId(res.deck.id);
@@ -111,8 +113,7 @@ export default function FlashcardPage() {
       setFlipped(false);
       setSessionDone(false);
       setDeckJudul("");
-      setKartuDepan("");
-      setKartuBelakang("");
+      setDraftCards([{ depan: "", belakang: "" }]);
       setModalOpen(false);
     } finally {
       setSavingDeck(false);
@@ -299,21 +300,73 @@ export default function FlashcardPage() {
                 />
               </div>
 
-              <KoaInput
-                label="Sisi depan (Pertanyaan / Istilah)"
-                placeholder="Apa fungsi PRIMARY KEY?"
-                value={kartuDepan}
-                onChange={(e) => setKartuDepan(e.target.value)}
-                required
-              />
+              <div className="max-h-[42vh] space-y-3 overflow-y-auto pr-1">
+                {draftCards.map((card, idx) => (
+                  <div
+                    key={idx}
+                    className="space-y-2.5 rounded-2xl border border-koa-border bg-koa-canvas/60 p-3.5"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="font-display text-xs font-semibold text-koa-green-dark">
+                        Kartu {idx + 1}
+                      </span>
+                      {draftCards.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setDraftCards((prev) =>
+                              prev.filter((_, i) => i !== idx)
+                            )
+                          }
+                          className="text-xs font-bold text-koa-error-text hover:underline cursor-pointer"
+                        >
+                          Hapus
+                        </button>
+                      )}
+                    </div>
+                    <KoaInput
+                      label="Sisi depan (Pertanyaan / Istilah)"
+                      placeholder="Apa fungsi PRIMARY KEY?"
+                      value={card.depan}
+                      onChange={(e) =>
+                        setDraftCards((prev) =>
+                          prev.map((c, i) =>
+                            i === idx ? { ...c, depan: e.target.value } : c
+                          )
+                        )
+                      }
+                      required
+                    />
+                    <KoaInput
+                      label="Sisi belakang (Jawaban / Penjelasan)"
+                      placeholder="Mengidentifikasi setiap baris data secara unik..."
+                      value={card.belakang}
+                      onChange={(e) =>
+                        setDraftCards((prev) =>
+                          prev.map((c, i) =>
+                            i === idx ? { ...c, belakang: e.target.value } : c
+                          )
+                        )
+                      }
+                      required
+                    />
+                  </div>
+                ))}
+              </div>
 
-              <KoaInput
-                label="Sisi belakang (Jawaban / Penjelasan)"
-                placeholder="Mengidentifikasi setiap baris data secara unik..."
-                value={kartuBelakang}
-                onChange={(e) => setKartuBelakang(e.target.value)}
-                required
-              />
+              <button
+                type="button"
+                onClick={() =>
+                  setDraftCards((prev) => [
+                    ...prev,
+                    { depan: "", belakang: "" },
+                  ])
+                }
+                className="inline-flex items-center gap-1.5 rounded-full bg-koa-chip px-4 py-2 text-xs font-bold text-koa-green-dark transition-colors hover:bg-[#CBEED9] cursor-pointer"
+              >
+                <Plus size={14} />
+                <span>Tambah kartu berikutnya ({draftCards.length + 1})</span>
+              </button>
 
               <div className="flex justify-end gap-2 pt-2">
                 <KoaButton
