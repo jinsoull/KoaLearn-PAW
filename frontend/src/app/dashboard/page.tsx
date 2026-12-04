@@ -26,6 +26,7 @@ import {
   WeeklyStreakCard,
   type WeeklyDayItem,
 } from "@/components/dashboard/WeeklyStreakCard";
+import { fetchStreakSummary } from "@/lib/studyApi";
 
 interface JadwalItem {
   id: number;
@@ -122,6 +123,7 @@ function PeekingKoalaWidget({
 export default function DashboardPage() {
   const [weeklyDays, setWeeklyDays] =
     useState<WeeklyDayItem[]>(FIGMA_WEEKLY_DAYS);
+  const [streakAktifApi, setStreakAktifApi] = useState<number | null>(null);
   const [jadwalList, setJadwalList] = useState<JadwalItem[]>(INITIAL_JADWAL);
   const [bookmarked, setBookmarked] = useState(true);
   const [avatarConfig, setAvatarConfig] = useState<KoalaAvatarConfig>(
@@ -134,7 +136,24 @@ export default function DashboardPage() {
       setAvatarConfig(loadAvatarConfig());
     }
     window.addEventListener(AVATAR_UPDATED_EVENT, sync);
-    return () => window.removeEventListener(AVATAR_UPDATED_EVENT, sync);
+
+    let active = true;
+    fetchStreakSummary()
+      .then((res) => {
+        if (!active) return;
+        if (res.hari_tercapai > 0 && res.minggu_ini.length === 7) {
+          setWeeklyDays(res.minggu_ini);
+          setStreakAktifApi(res.streak_aktif);
+        }
+      })
+      .catch(() => {
+        // Fallback ke tampilan default jika API belum aktif
+      });
+
+    return () => {
+      active = false;
+      window.removeEventListener(AVATAR_UPDATED_EVENT, sync);
+    };
   }, []);
 
   // Modal Tambah Tugas & Jadwal (reuse KoaModal & KoaInput)
@@ -155,6 +174,7 @@ export default function DashboardPage() {
   }
 
   const achievedDays = weeklyDays.filter((d) => d.selesai).length;
+  const displayStreakCount = streakAktifApi ?? achievedDays + 1;
 
   function formatDeadlineLabel(dateStr: string, timeStr: string): string {
     if (!dateStr) return "Belum diatur";
@@ -375,7 +395,7 @@ export default function DashboardPage() {
   );
 
   return (
-    <KoaAppShell streakCount={achievedDays + 1} rightPanel={rightPanel}>
+    <KoaAppShell streakCount={displayStreakCount} rightPanel={rightPanel}>
       {(user) => (
         <div className="space-y-6">
           {/* Greeting Row */}
@@ -453,7 +473,7 @@ export default function DashboardPage() {
                     STREAK BELAJAR AKTIF
                   </p>
                   <h2 className="mt-1 font-display text-2xl font-semibold text-white">
-                    {achievedDays + 1} Hari Belajar Beruntun
+                    {displayStreakCount} Hari Belajar Beruntun
                   </h2>
                   <p className="mt-1 max-w-md text-[13px] leading-relaxed text-white/88">
                     Dihitung otomatis dari kuis &amp; sesi Pomodoro. Selesaikan
