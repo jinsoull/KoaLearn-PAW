@@ -7,6 +7,11 @@ import { KoaBadge } from "@/components/ui/KoaBadge";
 import { KoaButton } from "@/components/ui/KoaButton";
 import { KoaInput } from "@/components/ui/KoaInput";
 import { KoaModal } from "@/components/ui/KoaModal";
+import {
+  createLogBelajar,
+  formatWaktu,
+  listLogBelajar,
+} from "@/lib/logBelajarApi";
 
 type PomodoroMode = "fokus" | "pendek" | "panjang";
 
@@ -16,13 +21,6 @@ interface StudyLog {
   waktu: string;
   durasiMenit: number;
 }
-
-const INITIAL_LOGS: StudyLog[] = [
-  { id: 1, mataKuliah: "Basis Data", waktu: "28 Nov 2026 · 19:30", durasiMenit: 25 },
-  { id: 2, mataKuliah: "Pemrograman Web", waktu: "28 Nov 2026 · 16:00", durasiMenit: 50 },
-  { id: 3, mataKuliah: "Struktur Data", waktu: "27 Nov 2026 · 20:15", durasiMenit: 25 },
-  { id: 4, mataKuliah: "Interaksi Manusia", waktu: "26 Nov 2026 · 14:00", durasiMenit: 25 },
-];
 
 export default function PomodoroPage() {
   const [durations, setDurations] = useState<Record<PomodoroMode, number>>({
@@ -36,13 +34,52 @@ export default function PomodoroPage() {
 
   const [matkul, setMatkul] = useState("");
   const [targetFokus, setTargetFokus] = useState("Review Bab 4 Normalisasi");
-  const [logs, setLogs] = useState<StudyLog[]>(INITIAL_LOGS);
+  const [logs, setLogs] = useState<StudyLog[]>([]);
+  const [selesaiFokus, setSelesaiFokus] = useState(0);
 
   // Modal Atur Durasi
   const [durasiModalOpen, setDurasiModalOpen] = useState(false);
   const [draftFokus, setDraftFokus] = useState("25");
   const [draftPendek, setDraftPendek] = useState("5");
   const [draftPanjang, setDraftPanjang] = useState("15");
+
+  // Muat riwayat sesi dari API
+  useEffect(() => {
+    listLogBelajar()
+      .then((data) =>
+        setLogs(
+          data.map((d) => ({
+            id: d.id,
+            mataKuliah: d.mata_kuliah || "Tanpa mata kuliah",
+            waktu: formatWaktu(d.waktu_selesai),
+            durasiMenit: d.durasi_menit,
+          }))
+        )
+      )
+      .catch(() => {});
+  }, []);
+
+  // Simpan satu sesi fokus ke API setiap kali timer fokus selesai
+  useEffect(() => {
+    if (selesaiFokus === 0) return;
+    createLogBelajar({
+      mata_kuliah: matkul.trim() || null,
+      durasi_menit: durations.fokus,
+    })
+      .then((d) =>
+        setLogs((l) => [
+          {
+            id: d.id,
+            mataKuliah: d.mata_kuliah || "Tanpa mata kuliah",
+            waktu: formatWaktu(d.waktu_selesai),
+            durasiMenit: d.durasi_menit,
+          },
+          ...l,
+        ])
+      )
+      .catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selesaiFokus]);
 
   useEffect(() => {
     if (!running) return;
@@ -51,24 +88,7 @@ export default function PomodoroPage() {
         if (prev <= 1) {
           setRunning(false);
           if (mode === "fokus") {
-            const now = new Date();
-            const label = `${now.toLocaleDateString("id-ID", {
-              day: "numeric",
-              month: "short",
-              year: "numeric",
-            })} · ${now.toLocaleTimeString("id-ID", {
-              hour: "2-digit",
-              minute: "2-digit",
-            })}`;
-            setLogs((l) => [
-              {
-                id: Date.now(),
-                mataKuliah: matkul.trim() || "Basis Data",
-                waktu: label,
-                durasiMenit: durations.fokus,
-              },
-              ...l,
-            ]);
+            setSelesaiFokus((n) => n + 1);
           }
           return durations[mode] * 60;
         }
@@ -76,7 +96,7 @@ export default function PomodoroPage() {
       });
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [running, mode, durations, matkul]);
+  }, [running, mode, durations]);
 
   function switchMode(next: PomodoroMode) {
     setRunning(false);
@@ -104,8 +124,7 @@ export default function PomodoroPage() {
   const mm = String(Math.floor(secondsLeft / 60)).padStart(2, "0");
   const ss = String(secondsLeft % 60).padStart(2, "0");
 
-  const totalMenit =
-    640 + logs.reduce((acc, item) => acc + item.durasiMenit, 0);
+  const totalMenit = logs.reduce((acc, item) => acc + item.durasiMenit, 0);
   const totalJam = Math.floor(totalMenit / 60);
   const sisaMenit = totalMenit % 60;
 
@@ -284,7 +303,7 @@ export default function PomodoroPage() {
             maxWidthClass="max-w-md"
           >
             <form onSubmit={handleSaveDurasi} className="space-y-4">
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div className="grid grid-cols-3 gap-3">
                 <KoaInput
                   label="Fokus (m)"
                   type="number"
