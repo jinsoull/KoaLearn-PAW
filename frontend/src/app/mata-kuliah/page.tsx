@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { FileText, Image as ImageIcon, Trash2 } from "lucide-react";
 import { KoaAppShell } from "@/components/layout/KoaAppShell";
 import { KoaCard } from "@/components/ui/KoaCard";
@@ -10,15 +11,23 @@ import { KoaModal } from "@/components/ui/KoaModal";
 import type { ApiError } from "@/lib/api";
 import {
   fetchMateriFile,
+  generateQuizFromMateri,
   listMateri,
   removeMateri,
   setBookmark,
   uploadMateri,
   type MateriDto,
 } from "@/lib/materiApi";
+import {
+  createMataKuliah,
+  deleteMataKuliah,
+  listMataKuliah,
+  type MataKuliahDto,
+} from "@/lib/mataKuliahApi";
 
 interface MateriFile {
   id: number;
+  mataKuliahId: number;
   nama: string;
   mataKuliah: string;
   info: string;
@@ -39,6 +48,7 @@ function formatUkuran(bytes: number) {
 function toMateriFile(m: MateriDto): MateriFile {
   return {
     id: m.id,
+    mataKuliahId: m.mata_kuliah_id,
     nama: m.nama,
     mataKuliah: m.mata_kuliah,
     info: m.tipe === "PDF" ? "Dokumen PDF" : "Gambar PNG",
@@ -51,6 +61,7 @@ function toMateriFile(m: MateriDto): MateriFile {
 const INITIAL_MATERI: MateriFile[] = [
   {
     id: 1,
+    mataKuliahId: 1,
     nama: "Bab 4 - Normalisasi Basis Data.pdf",
     mataKuliah: "Basis Data",
     info: "12 halaman · PDF",
@@ -60,6 +71,7 @@ const INITIAL_MATERI: MateriFile[] = [
   },
   {
     id: 2,
+    mataKuliahId: 2,
     nama: "Slide REST API & Laravel Sanctum.pdf",
     mataKuliah: "Pemrograman Web",
     info: "28 halaman · PDF",
@@ -69,6 +81,7 @@ const INITIAL_MATERI: MateriFile[] = [
   },
   {
     id: 3,
+    mataKuliahId: 1,
     nama: "Diagram ERD Sistem Akademik.png",
     mataKuliah: "Basis Data",
     info: "Gambar PNG",
@@ -78,6 +91,7 @@ const INITIAL_MATERI: MateriFile[] = [
   },
   {
     id: 4,
+    mataKuliahId: 1,
     nama: "Catatan SQL Join & Indexing.pdf",
     mataKuliah: "Basis Data",
     info: "9 halaman · PDF",
@@ -87,10 +101,20 @@ const INITIAL_MATERI: MateriFile[] = [
   },
 ];
 
-type FilterTab = "Semua" | "Basis Data" | "Pemrograman Web" | "Bookmark";
+type ActiveFilter = "Semua" | "Bookmark" | number;
 
 export default function MateriPage() {
+  const router = useRouter();
   const [files, setFiles] = useState<MateriFile[]>([]);
+  const [mataKuliahList, setMataKuliahList] = useState<MataKuliahDto[]>([]);
+  const [loadingMataKuliah, setLoadingMataKuliah] = useState(true);
+  const [savingMataKuliah, setSavingMataKuliah] = useState(false);
+  const [deletingMataKuliahId, setDeletingMataKuliahId] = useState<number | null>(null);
+  const [mataKuliahError, setMataKuliahError] = useState("");
+  const [manageMataKuliahOpen, setManageMataKuliahOpen] = useState(false);
+  const [newMataKuliahCode, setNewMataKuliahCode] = useState("");
+  const [newMataKuliahName, setNewMataKuliahName] = useState("");
+  const [newMataKuliahLecturer, setNewMataKuliahLecturer] = useState("");
   // true selama endpoint /materi belum ada di backend
   const [simulasi, setSimulasi] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -98,15 +122,20 @@ export default function MateriPage() {
   const [previewUrl, setPreviewUrl] = useState("");
   const [uploading, setUploading] = useState(false);
   const [search, setSearch] = useState("");
-  const [activeFilter, setActiveFilter] = useState<FilterTab>("Semua");
+  const [activeFilter, setActiveFilter] = useState<ActiveFilter>("Semua");
   const [previewFile, setPreviewFile] = useState<MateriFile | null>(null);
 
   // Modal Unggah Materi
   const [uploadOpen, setUploadOpen] = useState(false);
   const [namaFile, setNamaFile] = useState("");
-  const [matkulFile, setMatkulFile] = useState("Basis Data");
+  const [matkulFile, setMatkulFile] = useState("");
   const [berkas, setBerkas] = useState<File | null>(null);
   const [uploadError, setUploadError] = useState("");
+  const [quizMateri, setQuizMateri] = useState<MateriFile | null>(null);
+  const [questionCount, setQuestionCount] = useState("5");
+  const [quizConsent, setQuizConsent] = useState(false);
+  const [generatingQuiz, setGeneratingQuiz] = useState(false);
+  const [quizError, setQuizError] = useState("");
 
   useEffect(() => {
     listMateri()
@@ -123,13 +152,27 @@ export default function MateriPage() {
   }, []);
 
   useEffect(() => {
-    setPreviewUrl("");
-    if (!previewFile) return;
-    if (previewFile.url) {
-      setPreviewUrl(previewFile.url);
-      return;
-    }
-    if (simulasi) return;
+    let active = true;
+    listMataKuliah()
+      .then((data) => {
+        if (active) setMataKuliahList(data);
+      })
+      .catch((error: unknown) => {
+        if (!active) return;
+        const apiError = error as ApiError;
+        setMataKuliahError(apiError.message || "Daftar mata kuliah gagal dimuat.");
+      })
+      .finally(() => {
+        if (active) setLoadingMataKuliah(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!previewFile || previewFile.url || simulasi) return;
 
     let cancelled = false;
     let objectUrl = "";
@@ -148,6 +191,17 @@ export default function MateriPage() {
     };
   }, [previewFile, simulasi]);
 
+  function openPreview(file: MateriFile) {
+    setErrorMsg("");
+    setPreviewUrl(file.url ?? "");
+    setPreviewFile(file);
+  }
+
+  function closePreview() {
+    setPreviewFile(null);
+    setPreviewUrl("");
+  }
+
   const filtered = files.filter((f) => {
     const matchSearch =
       f.nama.toLowerCase().includes(search.toLowerCase()) ||
@@ -155,7 +209,7 @@ export default function MateriPage() {
     if (!matchSearch) return false;
     if (activeFilter === "Bookmark") return f.bookmarked;
     if (activeFilter === "Semua") return true;
-    return f.mataKuliah === activeFilter;
+    return f.mataKuliahId === activeFilter;
   });
 
   function flipBookmark(id: number) {
@@ -211,6 +265,62 @@ export default function MateriPage() {
     setUploadError("");
   }
 
+  async function handleCreateMataKuliah(event: React.FormEvent) {
+    event.preventDefault();
+    setSavingMataKuliah(true);
+    setMataKuliahError("");
+    try {
+      const created = await createMataKuliah({
+        kode: newMataKuliahCode.trim(),
+        nama: newMataKuliahName.trim(),
+        dosen: newMataKuliahLecturer.trim() || null,
+        warna: "#2E8555",
+      });
+      setMataKuliahList((current) => [created, ...current]);
+      setNewMataKuliahCode("");
+      setNewMataKuliahName("");
+      setNewMataKuliahLecturer("");
+    } catch (error) {
+      const apiError = error as ApiError;
+      setMataKuliahError(apiError.message || "Mata kuliah gagal disimpan.");
+    } finally {
+      setSavingMataKuliah(false);
+    }
+  }
+
+  async function handleDeleteMataKuliah(course: MataKuliahDto) {
+    if (
+      !window.confirm(
+        `Hapus ${course.nama}? Semua materi yang terkait juga akan terhapus.`
+      )
+    ) {
+      return;
+    }
+
+    setDeletingMataKuliahId(course.id);
+    setMataKuliahError("");
+    try {
+      await deleteMataKuliah(course.id);
+      setMataKuliahList((current) =>
+        current.filter((item) => item.id !== course.id)
+      );
+      setFiles((current) =>
+        current.filter((file) => file.mataKuliahId !== course.id)
+      );
+      setActiveFilter((current) =>
+        current === course.id ? "Semua" : current
+      );
+      setMatkulFile((current) =>
+        Number(current) === course.id ? "" : current
+      );
+    } catch (error) {
+      const apiError = error as ApiError;
+      setMataKuliahError(apiError.message || "Mata kuliah gagal dihapus.");
+    } finally {
+      setDeletingMataKuliahId(null);
+    }
+  }
+
   async function handleUpload(e: React.FormEvent) {
     e.preventDefault();
     if (!berkas) {
@@ -218,14 +328,19 @@ export default function MateriPage() {
       return;
     }
     if (!namaFile.trim()) return;
+    const course = mataKuliahList.find(
+      (item) => item.id === Number(matkulFile)
+    );
+    if (!course) {
+      setUploadError("Pilih mata kuliah yang terdaftar di akunmu.");
+      return;
+    }
 
     const tipe = berkas.type === "application/pdf" ? "PDF" : "PNG";
     const ext = tipe === "PDF" ? ".pdf" : ".png";
     const nama = namaFile.trim().toLowerCase().endsWith(ext)
       ? namaFile.trim()
       : `${namaFile.trim()}${ext}`;
-    const mataKuliah = matkulFile.trim() || "Basis Data";
-
     setUploading(true);
     setUploadError("");
     try {
@@ -233,15 +348,16 @@ export default function MateriPage() {
         ? {
             ...toMateriFile({
               id: Date.now(),
+              mata_kuliah_id: course.id,
               nama,
-              mata_kuliah: mataKuliah,
+              mata_kuliah: course.nama,
               tipe,
               ukuran: berkas.size,
               bookmarked: false,
             }),
             url: URL.createObjectURL(berkas),
           }
-        : toMateriFile(await uploadMateri(berkas, nama, mataKuliah));
+        : toMateriFile(await uploadMateri(berkas, nama, course.id));
       setFiles((prev) => [baru, ...prev]);
       closeUpload();
     } catch (err) {
@@ -249,6 +365,28 @@ export default function MateriPage() {
       setUploadError(Object.values(apiErr.errors ?? {})[0]?.[0] ?? apiErr.message);
     } finally {
       setUploading(false);
+    }
+  }
+
+  async function handleGenerateQuiz(e: React.FormEvent) {
+    e.preventDefault();
+    if (!quizMateri || !quizConsent) return;
+
+    setGeneratingQuiz(true);
+    setQuizError("");
+    try {
+      await generateQuizFromMateri(
+        quizMateri.id,
+        Number(questionCount),
+        quizConsent
+      );
+      setQuizMateri(null);
+      router.push("/kuis");
+    } catch (error) {
+      const apiError = error as ApiError;
+      setQuizError(apiError.message || "Kuis gagal dibuat dari materi.");
+    } finally {
+      setGeneratingQuiz(false);
     }
   }
 
@@ -271,8 +409,24 @@ export default function MateriPage() {
                 className="h-11 w-full rounded-2xl border border-koa-border bg-white px-4 text-sm text-koa-text placeholder:text-koa-muted/75 focus:border-koa-green-focus focus:outline-none sm:w-64"
               />
               <KoaButton
+                variant="outline"
+                onClick={() => {
+                  setMataKuliahError("");
+                  setManageMataKuliahOpen(true);
+                }}
+                className="h-11 rounded-xl px-5"
+              >
+                Kelola mata kuliah
+              </KoaButton>
+              <KoaButton
                 variant="primary"
                 onClick={() => setUploadOpen(true)}
+                disabled={loadingMataKuliah || mataKuliahList.length === 0}
+                title={
+                  mataKuliahList.length === 0
+                    ? "Tambahkan mata kuliah di akunmu terlebih dahulu."
+                    : undefined
+                }
                 className="h-11 rounded-xl px-5"
               >
                 Unggah materi
@@ -282,22 +436,31 @@ export default function MateriPage() {
 
           {/* Filter Chips */}
           <div className="flex flex-wrap items-center gap-2">
-            {(["Semua", "Basis Data", "Pemrograman Web"] as const).map(
-              (tab) => (
-                <button
-                  key={tab}
-                  type="button"
-                  onClick={() => setActiveFilter(tab)}
-                  className={`rounded-full px-4 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
-                    activeFilter === tab
-                      ? "bg-koa-green text-white"
-                      : "bg-koa-chip text-koa-green-dark hover:bg-[#CBEED9]"
-                  }`}
-                >
-                  {tab}
-                </button>
-              )
-            )}
+            <button
+              type="button"
+              onClick={() => setActiveFilter("Semua")}
+              className={`rounded-full px-4 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
+                activeFilter === "Semua"
+                  ? "bg-koa-green text-white"
+                  : "bg-koa-chip text-koa-green-dark hover:bg-[#CBEED9]"
+              }`}
+            >
+              Semua
+            </button>
+            {mataKuliahList.map((course) => (
+              <button
+                key={course.id}
+                type="button"
+                onClick={() => setActiveFilter(course.id)}
+                className={`rounded-full px-4 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
+                  activeFilter === course.id
+                    ? "bg-koa-green text-white"
+                    : "bg-koa-chip text-koa-green-dark hover:bg-[#CBEED9]"
+                }`}
+              >
+                {course.nama}
+              </button>
+            ))}
             <button
               type="button"
               onClick={() => setActiveFilter("Bookmark")}
@@ -310,6 +473,17 @@ export default function MateriPage() {
               ★ Bookmark
             </button>
           </div>
+
+          {mataKuliahError && (
+            <p role="alert" className="rounded-2xl bg-koa-error-bg px-4 py-2.5 text-xs font-bold text-koa-error-text">
+              {mataKuliahError}
+            </p>
+          )}
+          {!loadingMataKuliah && !mataKuliahError && mataKuliahList.length === 0 && (
+            <p className="rounded-2xl bg-[#FDF0D5] px-4 py-2.5 text-xs font-bold text-[#6F4817]">
+              Tambahkan mata kuliah di akunmu sebelum mengunggah materi.
+            </p>
+          )}
 
           {simulasi && (
             <p className="rounded-2xl bg-[#FDF0D5] px-4 py-2.5 text-xs font-bold text-[#6F4817]">
@@ -371,7 +545,7 @@ export default function MateriPage() {
                     <div className="flex flex-wrap items-center gap-2">
                       <button
                         type="button"
-                        onClick={() => setPreviewFile(file)}
+                        onClick={() => openPreview(file)}
                         className="rounded-full bg-koa-chip px-4 py-1.5 text-xs font-bold text-koa-green-dark transition-colors hover:bg-[#CBEED9] cursor-pointer"
                       >
                         Preview file
@@ -386,6 +560,20 @@ export default function MateriPage() {
                         }`}
                       >
                         {file.bookmarked ? "★ Tersimpan" : "☆ Bookmark"}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={simulasi}
+                        onClick={() => {
+                          setQuizMateri(file);
+                          setQuestionCount("5");
+                          setQuizConsent(false);
+                          setQuizError("");
+                        }}
+                        title={simulasi ? "Unggah materi ke backend untuk membuat kuis." : undefined}
+                        className="rounded-full bg-[#FDF0D5] px-4 py-1.5 text-xs font-bold text-[#6F4817] transition-colors hover:bg-[#F9E3B8] disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        Buat kuis AI
                       </button>
                     </div>
                   </div>
@@ -412,7 +600,7 @@ export default function MateriPage() {
                 ? `${previewFile.mataKuliah} · ${previewFile.info} · ${previewFile.ukuran}`
                 : ""
             }
-            onClose={() => setPreviewFile(null)}
+            onClose={closePreview}
           >
             {previewUrl && previewFile?.tipe === "PDF" ? (
               <iframe
@@ -437,7 +625,7 @@ export default function MateriPage() {
             <div className="mt-4 flex justify-end">
               <KoaButton
                 variant="primary"
-                onClick={() => setPreviewFile(null)}
+                onClick={closePreview}
               >
                 Tutup preview
               </KoaButton>
@@ -476,13 +664,28 @@ export default function MateriPage() {
                 onChange={(e) => setNamaFile(e.target.value)}
                 required
               />
-              <KoaInput
-                label="Mata kuliah"
-                placeholder="Contoh: Basis Data"
-                value={matkulFile}
-                onChange={(e) => setMatkulFile(e.target.value)}
-                required
-              />
+              <div>
+                <label
+                  htmlFor="materi-mata-kuliah"
+                  className="mb-1.5 block text-[13px] font-bold text-koa-text"
+                >
+                  Mata kuliah
+                </label>
+                <select
+                  id="materi-mata-kuliah"
+                  value={matkulFile}
+                  onChange={(event) => setMatkulFile(event.target.value)}
+                  required
+                  className="h-11 w-full rounded-xl border border-koa-border bg-white px-3 text-sm text-koa-text focus:border-koa-green-focus focus:outline-none"
+                >
+                  <option value="">Pilih mata kuliah</option>
+                  {mataKuliahList.map((course) => (
+                    <option key={course.id} value={course.id}>
+                      {course.nama} ({course.kode})
+                    </option>
+                  ))}
+                </select>
+              </div>
               <div className="flex justify-end gap-2 pt-2">
                 <KoaButton
                   type="button"
@@ -493,6 +696,152 @@ export default function MateriPage() {
                 </KoaButton>
                 <KoaButton type="submit" variant="primary" isLoading={uploading}>
                   Simpan materi
+                </KoaButton>
+              </div>
+            </form>
+          </KoaModal>
+
+          <KoaModal
+            open={manageMataKuliahOpen}
+            title="Mata kuliah saya"
+            subtitle="Daftar ini hanya berlaku untuk akunmu."
+            onClose={() => setManageMataKuliahOpen(false)}
+          >
+            <div className="space-y-5">
+              <form onSubmit={handleCreateMataKuliah} className="space-y-3">
+                <KoaInput
+                  label="Kode mata kuliah"
+                  placeholder="Contoh: CIF61020"
+                  value={newMataKuliahCode}
+                  onChange={(event) => setNewMataKuliahCode(event.target.value)}
+                  required
+                />
+                <KoaInput
+                  label="Nama mata kuliah"
+                  placeholder="Contoh: Jaringan Komputer"
+                  value={newMataKuliahName}
+                  onChange={(event) => setNewMataKuliahName(event.target.value)}
+                  required
+                />
+                <KoaInput
+                  label="Dosen pengampu (opsional)"
+                  placeholder="Contoh: Tim Dosen FILKOM"
+                  value={newMataKuliahLecturer}
+                  onChange={(event) => setNewMataKuliahLecturer(event.target.value)}
+                />
+                <div className="flex justify-end">
+                  <KoaButton
+                    type="submit"
+                    variant="primary"
+                    isLoading={savingMataKuliah}
+                    loadingText="Menyimpan..."
+                  >
+                    Tambah mata kuliah
+                  </KoaButton>
+                </div>
+              </form>
+
+              {mataKuliahError && (
+                <p role="alert" className="text-sm font-semibold text-koa-error-text">
+                  {mataKuliahError}
+                </p>
+              )}
+              {loadingMataKuliah ? (
+                <p className="py-2 text-sm font-semibold text-koa-muted">
+                  Memuat mata kuliah...
+                </p>
+              ) : mataKuliahList.length === 0 ? (
+                <p className="py-2 text-sm font-semibold text-koa-muted">
+                  Belum ada mata kuliah di akun ini.
+                </p>
+              ) : (
+                <div className="max-h-64 space-y-2 overflow-y-auto">
+                  {mataKuliahList.map((course) => (
+                    <div
+                      key={course.id}
+                      className="flex items-center justify-between gap-3 rounded-xl border border-koa-border px-3 py-2.5"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-bold text-koa-text">
+                          {course.nama}
+                        </p>
+                        <p className="text-xs font-semibold text-koa-muted">
+                          {course.kode}
+                          {course.dosen ? ` · ${course.dosen}` : ""}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={deletingMataKuliahId !== null}
+                        onClick={() => void handleDeleteMataKuliah(course)}
+                        className="shrink-0 rounded-full bg-[#FDECEB] px-3 py-1.5 text-xs font-bold text-[#C9433B] transition-colors hover:bg-[#FADAD7] disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        {deletingMataKuliahId === course.id ? "Menghapus..." : "Hapus"}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </KoaModal>
+
+          <KoaModal
+            open={Boolean(quizMateri)}
+            title="Buat kuis dari materi"
+            subtitle={quizMateri?.nama ?? ""}
+            onClose={() => {
+              if (!generatingQuiz) setQuizMateri(null);
+            }}
+            maxWidthClass="max-w-lg"
+          >
+            <form onSubmit={handleGenerateQuiz} className="space-y-4">
+              <KoaInput
+                label="Jumlah soal (1–20)"
+                type="number"
+                min={1}
+                max={20}
+                value={questionCount}
+                onChange={(event) => setQuestionCount(event.target.value)}
+                required
+              />
+              <p className="rounded-xl bg-[#FDF0D5] px-4 py-3 text-xs font-semibold leading-relaxed text-[#6F4817]">
+                File ini akan dikirim ke Google Gemini Free untuk membuat soal.
+                Pada layanan gratis, Google dapat menggunakan input untuk
+                meningkatkan produknya dan peninjau manusia dapat memprosesnya. Jangan gunakan
+                dokumen rahasia, sensitif, atau berisi data pribadi.
+              </p>
+              <label className="flex items-start gap-2 text-sm font-semibold text-koa-text">
+                <input
+                  type="checkbox"
+                  checked={quizConsent}
+                  onChange={(event) => setQuizConsent(event.target.checked)}
+                  required
+                  className="mt-0.5 accent-[#2E8555]"
+                />
+                <span>Saya setuju mengirim materi terpilih ke Gemini untuk membuat kuis.</span>
+              </label>
+              {quizError && (
+                <p role="alert" className="text-sm font-semibold text-koa-error-text">
+                  {quizError}
+                </p>
+              )}
+              <div className="flex justify-end gap-2 pt-2">
+                <KoaButton
+                  type="button"
+                  variant="outline"
+                  disabled={generatingQuiz}
+                  onClick={() => setQuizMateri(null)}
+                >
+                  Batal
+                </KoaButton>
+                <KoaButton
+                  type="submit"
+                  variant="primary"
+                  disabled={!quizConsent}
+                  isLoading={generatingQuiz}
+                  loadingText="Membuat kuis..."
+                >
+                  Buat kuis AI
                 </KoaButton>
               </div>
             </form>

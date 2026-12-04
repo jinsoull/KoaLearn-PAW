@@ -2,12 +2,13 @@ import { API_URL, apiFetch, getAuthToken, type ApiError } from "@/lib/api";
 
 // Kontrak API yang diharapkan dari backend Materi (feat/be-materi-api):
 //   GET    /materi                -> { data: MateriDto[] }
-//   POST   /materi                -> multipart: file, nama, mata_kuliah -> { data: MateriDto }
+//   POST   /materi                -> multipart: file, nama, mata_kuliah_id -> { data: MateriDto }
 //   PATCH  /materi/{id}/bookmark  -> { data: MateriDto }
 //   DELETE /materi/{id}
 //   GET    /materi/{id}/file      -> isi file (PDF/PNG), pakai Bearer token
 export interface MateriDto {
   id: number;
+  mata_kuliah_id: number;
   nama: string;
   mata_kuliah: string;
   tipe: "PDF" | "PNG";
@@ -19,12 +20,26 @@ export async function listMateri() {
   return (await apiFetch<{ data: MateriDto[] }>("/materi")).data;
 }
 
-export async function uploadMateri(file: File, nama: string, mataKuliah: string) {
+export async function uploadMateri(file: File, nama: string, mataKuliahId: number) {
   const body = new FormData();
   body.append("file", file);
   body.append("nama", nama);
-  body.append("mata_kuliah", mataKuliah);
+  body.append("mata_kuliah_id", String(mataKuliahId));
   return (await apiFetch<{ data: MateriDto }>("/materi", { method: "POST", body })).data;
+}
+
+export function generateQuizFromMateri(
+  id: number,
+  questionCount: number,
+  confirmExternalProcessing: boolean
+) {
+  return apiFetch<{ kuis: { id: number } }>(`/materi/${id}/generate-quiz`, {
+    method: "POST",
+    body: JSON.stringify({
+      question_count: questionCount,
+      confirm_external_processing: confirmExternalProcessing,
+    }),
+  });
 }
 
 export function setBookmark(id: number) {

@@ -42,9 +42,14 @@ class MataKuliahController extends Controller
     public function destroy(Request $request, int $id)
     {
         $mataKuliah = $request->user()->mataKuliah()->with('materi')->findOrFail($id);
-        $filePaths = $mataKuliah->materi->pluck('file_path')->all();
+        $disk = Storage::disk('local');
+        $filePaths = $mataKuliah->materi
+            ->pluck('file_path')
+            ->filter(fn (string $path) => $disk->exists($path))
+            ->values()
+            ->all();
 
-        if ($filePaths !== [] && ! Storage::disk('local')->delete($filePaths)) {
+        if ($filePaths !== [] && ! $disk->delete($filePaths)) {
             return response()->json(['message' => 'File materi tidak dapat dihapus.'], 500);
         }
 

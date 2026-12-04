@@ -128,7 +128,7 @@ export interface QuizQuestion {
   pertanyaan: string;
   ringkasan: string;
   opsi: { kode: "A" | "B" | "C" | "D"; teks: string }[];
-  kunci: "A" | "B" | "C" | "D";
+  kunci?: "A" | "B" | "C" | "D";
 }
 
 export interface QuizSet {

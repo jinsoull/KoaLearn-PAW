@@ -27,6 +27,10 @@ export default function FlashcardPage() {
   const [flipped, setFlipped] = useState(false);
   const [sessionDone, setSessionDone] = useState(false);
   const [savingDeck, setSavingDeck] = useState(false);
+  const [apiAvailable, setApiAvailable] = useState(false);
+  const [apiError, setApiError] = useState("");
+  const [loadingApi, setLoadingApi] = useState(true);
+  const [reloadKey, setReloadKey] = useState(0);
 
   // Modal Buat Set Kartu (mendukung banyak kartu + Import Cepat copy-paste)
   const [modalOpen, setModalOpen] = useState(false);
@@ -59,20 +63,31 @@ export default function FlashcardPage() {
     let active = true;
     fetchFlashcardDecks()
       .then((res) => {
-        if (!active || res.decks.length === 0) return;
+        if (!active) return;
         setDecks(res.decks);
-        setActiveDeckId(res.decks[0].id);
+        setActiveDeckId(res.decks[0]?.id ?? 0);
+        setApiAvailable(true);
+        setApiError("");
       })
-      .catch(() => {
-        // Fallback ke data lokal jika backend belum dinyalakan
+      .catch((error: unknown) => {
+        if (!active) return;
+        setApiAvailable(false);
+        setApiError(
+          error instanceof Error
+            ? error.message
+            : "Flashcard gagal dimuat dari server."
+        );
+      })
+      .finally(() => {
+        if (active) setLoadingApi(false);
       });
     return () => {
       active = false;
     };
-  }, []);
+  }, [reloadKey]);
 
   const activeDeck = decks.find((d) => d.id === activeDeckId) ?? decks[0];
-  const activeCard = activeDeck.kartu[cardIndex] ?? activeDeck.kartu[0];
+  const activeCard = activeDeck?.kartu[cardIndex] ?? activeDeck?.kartu[0];
 
   useEffect(() => {
     if (modalOpen || sessionDone || !activeCard) return;
@@ -112,23 +127,29 @@ export default function FlashcardPage() {
   }
 
   async function markCard(hafal: boolean) {
-    const currentCard = activeCard;
-    setDecks((prev) =>
-      prev.map((d) => {
-        if (d.id !== activeDeck.id) return d;
-        return {
-          ...d,
-          kartu: d.kartu.map((c, idx) =>
-            idx === cardIndex ? { ...c, hafal } : c
-          ),
-        };
-      })
-    );
+    if (!apiAvailable) {
+      setApiError("Backend belum tersedia; perubahan kartu tidak disimpan.");
+      return;
+    }
 
-    if (currentCard) {
-      updateFlashcardStatusApi(activeDeck.id, currentCard.id, hafal).catch(
-        () => {}
+    if (!activeDeck || !activeCard) return;
+
+    const currentCard = activeCard;
+    try {
+      const { deck } = await updateFlashcardStatusApi(
+        activeDeck.id,
+        currentCard.id,
+        hafal
       );
+      setDecks((prev) => prev.map((item) => (item.id === deck.id ? deck : item)));
+      setApiError("");
+    } catch (error) {
+      setApiError(
+        error instanceof Error
+          ? error.message
+          : "Status kartu gagal disimpan."
+      );
+      return;
     }
 
     setFlipped(false);
@@ -141,6 +162,11 @@ export default function FlashcardPage() {
 
   async function handleCreateDeck(e: React.FormEvent) {
     e.preventDefault();
+    if (!apiAvailable) {
+      setApiError("Backend belum tersedia; set kartu tidak dapat disimpan.");
+      return;
+    }
+
     const validCards =
       createTab === "import"
         ? parsedBulkCards
@@ -159,6 +185,7 @@ export default function FlashcardPage() {
       });
       setDecks((prev) => [res.deck, ...prev]);
       setActiveDeckId(res.deck.id);
+      setApiError("");
       setCardIndex(0);
       setFlipped(false);
       setSessionDone(false);
@@ -167,6 +194,10 @@ export default function FlashcardPage() {
       setCreateTab("manual");
       setDraftCards([{ depan: "", belakang: "" }]);
       setModalOpen(false);
+    } catch (error) {
+      setApiError(
+        error instanceof Error ? error.message : "Set kartu gagal disimpan."
+      );
     } finally {
       setSavingDeck(false);
     }
@@ -191,7 +222,42 @@ export default function FlashcardPage() {
             </KoaButton>
           </div>
 
+          {loadingApi && (
+            <p className="text-sm font-semibold text-koa-muted">
+              Memuat flashcard...
+            </p>
+          )}
+          {apiError && (
+            <div
+              role="alert"
+              className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700"
+            >
+              <p>{apiError}</p>
+              {!apiAvailable && (
+                <p className="mt-1">
+                  Data contoh hanya untuk pratinjau dan tidak akan tersimpan.
+                </p>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setLoadingApi(true);
+                  setApiError("");
+                  setReloadKey((key) => key + 1);
+                }}
+                className="mt-2 font-bold underline"
+              >
+                Coba lagi
+              </button>
+            </div>
+          )}
+
           {/* 2-Column Layout (Set kartu kamu + Kartu Flashcard) */}
+          {decks.length === 0 ? (
+            <KoaCard className="p-8 text-center text-sm font-semibold text-koa-muted">
+              Belum ada set flashcard. Buat set pertama untuk mulai belajar.
+            </KoaCard>
+          ) : (
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
             {/* Left: Set kartu kamu */}
             <KoaCard className="h-fit p-5 lg:col-span-4">
@@ -201,7 +267,7 @@ export default function FlashcardPage() {
 
               <div className="space-y-2.5">
                 {decks.map((deck) => {
-                  const isActive = deck.id === activeDeck.id;
+                  const isActive = deck.id === activeDeck?.id;
                   const hafalCount = deck.kartu.filter((c) => c.hafal).length;
 
                   return (
@@ -230,7 +296,7 @@ export default function FlashcardPage() {
 
             {/* Right: Kartu Flashcard */}
             <div className="space-y-5 lg:col-span-8">
-              {!sessionDone && activeCard ? (
+              {!sessionDone && activeDeck && activeCard ? (
                 <>
                   {/* key: kartu baru langsung tampil depan, jawaban tidak bocor saat animasi */}
                   <div key={`${activeDeck.id}-${activeCard.id}`} className="koa-flip">
@@ -341,10 +407,10 @@ export default function FlashcardPage() {
                   <p className="mt-2 max-w-md text-sm text-koa-muted">
                     Kamu sudah hafal{" "}
                     <strong className="text-koa-green-dark">
-                      {activeDeck.kartu.filter((c) => c.hafal).length} dari{" "}
-                      {activeDeck.kartu.length} kartu
+                      {activeDeck?.kartu.filter((c) => c.hafal).length} dari{" "}
+                      {activeDeck?.kartu.length} kartu
                     </strong>{" "}
-                    pada set <strong>{activeDeck.judul}</strong>.
+                    pada set <strong>{activeDeck?.judul}</strong>.
                   </p>
                   <div className="mt-6 flex flex-wrap justify-center gap-3">
                     <KoaButton
@@ -363,6 +429,7 @@ export default function FlashcardPage() {
               )}
             </div>
           </div>
+          )}
 
           {/* Modal Buat Set Kartu */}
           <KoaModal

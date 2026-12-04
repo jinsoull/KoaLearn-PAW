@@ -15,43 +15,38 @@ class StreakController extends Controller
     {
         $userId = $request->user()->id;
 
-        // 1. Kumpulkan tanggal & menit aktivitas dari riwayat kuis
         $dailyMinutes = [];
+        $activityDates = [];
 
         $quizRows = KuisRiwayat::where('user_id', $userId)
-            ->selectRaw('DATE(created_at) as tanggal, COUNT(*) as jumlah')
+            ->selectRaw('DATE(created_at) as tanggal')
             ->groupBy('tanggal')
             ->get();
 
         foreach ($quizRows as $row) {
-            $date = (string) $row->tanggal;
-            $dailyMinutes[$date] = ($dailyMinutes[$date] ?? 0) + ((int) $row->jumlah * 15);
+            $activityDates[(string) $row->tanggal] = true;
         }
 
-        // 2. Gabungkan otomatis dengan log_belajar jika kolom user_id & durasi sudah tersedia
+        // 2. Add only recorded study time; quiz activity contributes a day, not invented minutes.
         if (Schema::hasTable('log_belajar') && Schema::hasColumn('log_belajar', 'user_id')) {
             $durasiCol = Schema::hasColumn('log_belajar', 'durasi_menit')
                 ? 'durasi_menit'
                 : (Schema::hasColumn('log_belajar', 'durasi') ? 'durasi' : null);
+            $dateCol = Schema::hasColumn('log_belajar', 'waktu_selesai')
+                ? 'waktu_selesai'
+                : 'created_at';
 
-            $logQuery = DB::table('log_belajar')->where('user_id', $userId);
-            if ($durasiCol) {
-                $logRows = $logQuery
-                    ->selectRaw("DATE(created_at) as tanggal, SUM({$durasiCol}) as total_menit")
+            if ($durasiCol !== null && Schema::hasColumn('log_belajar', $dateCol)) {
+                $logRows = DB::table('log_belajar')
+                    ->where('user_id', $userId)
+                    ->selectRaw("DATE({$dateCol}) as tanggal, SUM({$durasiCol}) as total_menit")
                     ->groupBy('tanggal')
                     ->get();
+
                 foreach ($logRows as $row) {
                     $date = (string) $row->tanggal;
+                    $activityDates[$date] = true;
                     $dailyMinutes[$date] = ($dailyMinutes[$date] ?? 0) + (int) $row->total_menit;
-                }
-            } else {
-                $logRows = $logQuery
-                    ->selectRaw('DATE(created_at) as tanggal, COUNT(*) as jumlah')
-                    ->groupBy('tanggal')
-                    ->get();
-                foreach ($logRows as $row) {
-                    $date = (string) $row->tanggal;
-                    $dailyMinutes[$date] = ($dailyMinutes[$date] ?? 0) + ((int) $row->jumlah * 25);
                 }
             }
         }
@@ -62,12 +57,12 @@ class StreakController extends Controller
         $yesterdayKey = $today->copy()->subDay()->toDateString();
 
         $streakAktif = 0;
-        if (isset($dailyMinutes[$todayKey]) || isset($dailyMinutes[$yesterdayKey])) {
-            $cursor = isset($dailyMinutes[$todayKey])
+        if (isset($activityDates[$todayKey]) || isset($activityDates[$yesterdayKey])) {
+            $cursor = isset($activityDates[$todayKey])
                 ? $today->copy()
                 : $today->copy()->subDay();
 
-            while (isset($dailyMinutes[$cursor->toDateString()])) {
+            while (isset($activityDates[$cursor->toDateString()])) {
                 $streakAktif++;
                 $cursor->subDay();
             }
@@ -93,7 +88,7 @@ class StreakController extends Controller
             $dKey = $d->toDateString();
             $isToday = $dKey === $todayKey;
             $menit = (int) ($dailyMinutes[$dKey] ?? 0);
-            $selesai = $menit > 0;
+            $selesai = isset($activityDates[$dKey]);
             if ($selesai) {
                 $hariTercapai++;
             }
@@ -104,7 +99,7 @@ class StreakController extends Controller
                 'menit' => $menit,
                 'selesai' => $selesai,
                 'isToday' => $isToday,
-                'isRest' => $idx === 6 && !$selesai,
+                'isRest' => $idx === 6 && ! $selesai,
                 'expression' => $isToday && $selesai ? 'cool' : ($selesai ? $meta['expr'] : 'zzz'),
             ];
         }

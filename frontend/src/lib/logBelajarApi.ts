@@ -10,6 +10,14 @@ export interface LogBelajarApi {
   waktu_selesai: string; // ISO
 }
 
+export interface PomodoroSessionApi {
+  id: number;
+  mata_kuliah: string | null;
+  durasi_menit: number;
+  elapsed_seconds: number;
+  status: "running" | "paused" | "completed" | "cancelled";
+}
+
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const token = getAuthToken();
   let res: Response;
@@ -18,7 +26,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
       ...options,
       headers: {
         Accept: "application/json",
-        "Content-Type": "application/json",
+        ...(options.body ? { "Content-Type": "application/json" } : {}),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
     });
@@ -27,6 +35,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
       "Tidak dapat terhubung ke server Laravel (pastikan php artisan serve berjalan)."
     );
   }
+  if (res.status === 204) return undefined as T;
   const json = await res.json().catch(() => ({}));
   if (!res.ok) {
     throw new Error(
@@ -38,14 +47,35 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 
 export const listLogBelajar = () => request<LogBelajarApi[]>("/log-belajar");
 
-export const createLogBelajar = (body: {
+export const getActivePomodoroSession = () =>
+  request<{ session: PomodoroSessionApi | null }>("/pomodoro/sessions/active");
+
+export const startPomodoroSession = (body: {
   mata_kuliah: string | null;
   durasi_menit: number;
-}) =>
-  request<LogBelajarApi>("/log-belajar", {
+}) => request<{ session: PomodoroSessionApi }>("/pomodoro/sessions", {
     method: "POST",
     body: JSON.stringify(body),
   });
+
+export const pausePomodoroSession = (id: number) =>
+  request<{ session: PomodoroSessionApi }>(`/pomodoro/sessions/${id}/pause`, {
+    method: "POST",
+  });
+
+export const resumePomodoroSession = (id: number) =>
+  request<{ session: PomodoroSessionApi }>(`/pomodoro/sessions/${id}/resume`, {
+    method: "POST",
+  });
+
+export const completePomodoroSession = (id: number) =>
+  request<{ session: PomodoroSessionApi; log: LogBelajarApi }>(
+    `/pomodoro/sessions/${id}/complete`,
+    { method: "POST" }
+  );
+
+export const cancelPomodoroSession = (id: number) =>
+  request<void>(`/pomodoro/sessions/${id}`, { method: "DELETE" });
 
 export function formatWaktu(iso: string): string {
   const d = new Date(iso);

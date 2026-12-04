@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Flashcard;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -13,26 +14,32 @@ class DashboardController extends Controller
      * Ringkasan Beranda. Nilai null berarti tabel/kolom dari fitur terkait
      * belum dibuat, jadi frontend menampilkan "—".
      *
-     * Nama kolom yang diharapkan (samakan dengan PJ fiturnya):
-     * materi.user_id, kuis.user_id + kuis.skor,
-     * flashcard.user_id + flashcard.hafal, log_belajar.user_id + log_belajar.durasi_menit
+     * Nilai ringkasan dihitung dari kepemilikan materi, riwayat kuis,
+     * status kartu di kolom JSON, dan log belajar milik pengguna.
      */
     public function summary(Request $request)
     {
         $userId = $request->user()->id;
 
         $materi = $this->ownedBy('materi', $userId);
-        $kuis = $this->ownedBy('kuis', $userId, ['skor']);
-        $flashcard = $this->ownedBy('flashcard', $userId, ['hafal']);
         $log = $this->ownedBy('log_belajar', $userId, ['durasi_menit']);
 
-        $skor = $kuis?->avg('skor');
+        $skor = Schema::hasColumns('kuis_riwayat', ['user_id', 'skor'])
+            ? DB::table('kuis_riwayat')->where('user_id', $userId)->avg('skor')
+            : null;
+
+        $cards = null;
+        if (Schema::hasColumns('flashcard', ['user_id', 'kartu'])) {
+            $cards = Flashcard::where('user_id', $userId)
+                ->get(['kartu'])
+                ->flatMap(fn (Flashcard $deck) => $deck->kartu ?? []);
+        }
 
         return response()->json([
             'total_materi' => $materi?->count(),
             'skor_kuis' => $skor === null ? null : (int) round($skor),
-            'kartu_hafal' => $flashcard ? (clone $flashcard)->where('hafal', true)->count() : null,
-            'total_kartu' => $flashcard?->count(),
+            'kartu_hafal' => $cards?->filter(fn (array $card) => (bool) ($card['hafal'] ?? false))->count(),
+            'total_kartu' => $cards?->count(),
             'menit_pomodoro' => $log ? (int) $log->sum('durasi_menit') : null,
         ]);
     }

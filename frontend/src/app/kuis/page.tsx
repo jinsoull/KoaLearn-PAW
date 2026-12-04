@@ -45,6 +45,7 @@ export default function KuisPage() {
   const [history, setHistory] =
     useState<QuizHistoryItem[]>(INITIAL_QUIZ_HISTORY);
   const [loadingApi, setLoadingApi] = useState(true);
+  const [apiAvailable, setApiAvailable] = useState(false);
   const [apiNotice, setApiNotice] = useState("");
   const [savingQuiz, setSavingQuiz] = useState(false);
   const [submittingQuiz, setSubmittingQuiz] = useState(false);
@@ -56,6 +57,15 @@ export default function KuisPage() {
     {}
   );
   const [lastScore, setLastScore] = useState(0);
+  const [review, setReview] = useState<
+    {
+      soal_id: number;
+      jawaban: "A" | "B" | "C" | "D" | null;
+      kunci: "A" | "B" | "C" | "D";
+      benar: boolean;
+    }[]
+  >([]);
+  const [submitError, setSubmitError] = useState("");
   const [exitConfirmOpen, setExitConfirmOpen] = useState(false);
 
   // Modal Buat / Edit Kuis (mendukung banyak soal)
@@ -74,11 +84,13 @@ export default function KuisPage() {
         if (!active) return;
         setQuizSets(res.kuis);
         setHistory(res.riwayat);
+        setApiAvailable(true);
         setApiNotice("");
       })
       .catch(() => {
         if (!active) return;
-        setApiNotice("Backend belum aktif — menampilkan data lokal sementara.");
+        setApiAvailable(false);
+        setApiNotice("Backend belum aktif — contoh lokal ditampilkan, hasil tidak dapat disimpan.");
       })
       .finally(() => {
         if (active) setLoadingApi(false);
@@ -130,28 +142,31 @@ export default function KuisPage() {
     setActiveQuiz(quiz);
     setCurrentIdx(0);
     setAnswers({});
+    setReview([]);
+    setSubmitError("");
     setMode("play");
   }
 
   async function finishQuiz() {
     if (!activeQuiz || submittingQuiz) return;
+    if (!apiAvailable) {
+      setSubmitError("Backend belum aktif. Jawaban tidak dikirim dan tidak akan tersimpan.");
+      return;
+    }
     setSubmittingQuiz(true);
     try {
       const res = await submitKuisApi(activeQuiz.id, answers);
       setLastScore(res.skor);
+      setReview(res.review);
       setQuizSets((prev) =>
         prev.map((q) => (q.id === res.kuis.id ? res.kuis : q))
       );
       setHistory((prev) => [res.riwayat, ...prev]);
       setMode("result");
-    } catch {
-      const total = activeQuiz.soal.length;
-      const correct = activeQuiz.soal.filter(
-        (q) => answers[q.id] === q.kunci
-      ).length;
-      const score = Math.round((correct / total) * 100);
-      setLastScore(score);
-      setMode("result");
+    } catch (error) {
+      setSubmitError(
+        error instanceof Error ? error.message : "Gagal mengirim jawaban kuis."
+      );
     } finally {
       setSubmittingQuiz(false);
     }
@@ -443,6 +458,11 @@ export default function KuisPage() {
                       )}
                     </div>
 
+                    {submitError && (
+                      <p role="alert" className="mt-3 text-sm font-semibold text-koa-error-text">
+                        {submitError}
+                      </p>
+                    )}
                     <p className="mt-4 text-center text-[11px] font-semibold text-koa-muted">
                       Shortcut keyboard:{" "}
                       <span className="rounded bg-koa-panel px-1.5 py-0.5 font-bold text-koa-text">
@@ -482,10 +502,8 @@ export default function KuisPage() {
                 </p>
 
                 {(() => {
-                  const benar = activeQuiz.soal.filter(
-                    (q) => answers[q.id] === q.kunci
-                  ).length;
-                  const salah = activeQuiz.soal.length - benar;
+                  const benar = review.filter((item) => item.benar).length;
+                  const salah = review.length - benar;
                   return (
                     <p className="mt-2.5 text-sm font-semibold text-koa-muted">
                       {benar} jawaban benar · {salah} jawaban salah · Streak
@@ -520,8 +538,11 @@ export default function KuisPage() {
 
                 <div className="space-y-2.5">
                   {activeQuiz.soal.map((q, idx) => {
-                    const userAns = answers[q.id] ?? "-";
-                    const isCorrect = userAns === q.kunci;
+                    const answerReview = review.find(
+                      (item) => item.soal_id === q.id
+                    );
+                    const userAns = answerReview?.jawaban ?? "-";
+                    const isCorrect = answerReview?.benar ?? false;
                     return (
                       <div
                         key={q.id}
@@ -543,7 +564,7 @@ export default function KuisPage() {
                         >
                           {isCorrect
                             ? `Jawaban kamu: ${userAns} · Benar`
-                            : `Jawaban kamu: ${userAns} · Kunci: ${q.kunci}`}
+                            : `Jawaban kamu: ${userAns} · Kunci: ${answerReview?.kunci ?? "-"}`}
                         </span>
                       </div>
                     );
