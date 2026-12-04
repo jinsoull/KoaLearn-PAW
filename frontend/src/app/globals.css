@@ -51,3 +51,32 @@ body {
   font-family: var(--font-nunito), "Nunito", sans-serif;
   -webkit-font-smoothing: antialiased;
 }
+
+/* Flip 3D flashcard */
+.koa-flip {
+  perspective: 1200px;
+}
+.koa-flip-inner {
+  display: grid;
+  transform-style: preserve-3d;
+  transition: transform 0.5s ease;
+}
+.koa-flip-inner.is-flipped {
+  transform: rotateY(180deg);
+}
+.koa-flip-face {
+  grid-area: 1 / 1;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+.koa-flip-back {
+  transform: rotateY(180deg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .koa-flip-inner {
+    transition: none;
+  }
+}
+
+.koa-flip-face[inert] { pointer-events: none; }
+.koa-flip-face:not([inert]) { position: relative; z-index: 1; }

@@ -40,7 +40,7 @@ export function KoaModal({
       onClick={onClose}
     >
       <div
-        className={`w-full ${maxWidthClass} rounded-[22px] border border-koa-border bg-koa-card p-6 shadow-[0_20px_50px_rgba(44,35,29,0.18)]`}
+        className={`max-h-[calc(100dvh-2rem)] w-full overflow-y-auto ${maxWidthClass} rounded-[22px] border border-koa-border bg-koa-card p-5 sm:p-6 shadow-[0_20px_50px_rgba(44,35,29,0.18)]`}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-5 flex items-start justify-between gap-4">

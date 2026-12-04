@@ -166,7 +166,7 @@ export default function KalenderPage() {
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
             {/* Calendar Grid */}
             <div className="lg:col-span-8">
-              <div className="mb-2 grid grid-cols-7 gap-2 text-center">
+              <div className="mb-2 grid grid-cols-7 gap-1 text-center sm:gap-2">
                 {HARI_LABEL.map((h) => (
                   <span
                     key={h}
@@ -177,10 +177,10 @@ export default function KalenderPage() {
                 ))}
               </div>
 
-              <div className="grid grid-cols-7 gap-2">
+              <div className="grid grid-cols-7 gap-1 sm:gap-2">
                 {cells.map((day, idx) => {
                   if (day === null) {
-                    return <div key={`empty-${idx}`} className="h-16" />;
+                    return <div key={`empty-${idx}`} className="h-12 sm:h-16" />;
                   }
                   const isToday = year === 2026 && month === 10 && day === 28;
                   const isSelected = day === selectedDay;
@@ -191,7 +191,7 @@ export default function KalenderPage() {
                       key={day}
                       type="button"
                       onClick={() => setSelectedDay(day)}
-                      className={`flex h-16 flex-col items-center justify-center rounded-2xl text-sm font-bold transition-all cursor-pointer ${
+                      className={`flex h-12 flex-col items-center justify-center rounded-xl sm:h-16 sm:rounded-2xl text-sm font-bold transition-all cursor-pointer ${
                         isToday
                           ? "bg-koa-green text-white shadow-sm"
                           : isSelected
