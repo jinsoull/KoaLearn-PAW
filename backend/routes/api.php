@@ -3,6 +3,7 @@
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\FlashcardController;
 use App\Http\Controllers\KuisController;
+use App\Http\Controllers\TugasController;
 use Illuminate\Support\Facades\Route;
 
 Route::post('/register', [AuthController::class, 'register']);
@@ -24,4 +25,10 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/flashcard', [FlashcardController::class, 'store']);
     Route::patch('/flashcard/{id}/status', [FlashcardController::class, 'updateStatus']);
     Route::delete('/flashcard/{id}', [FlashcardController::class, 'destroy']);
+
+    // Fitur 3: Task Tracker / Kalender
+    Route::get('/tugas', [TugasController::class, 'index']);
+    Route::post('/tugas', [TugasController::class, 'store']);
+    Route::patch('/tugas/{id}', [TugasController::class, 'update']);
+    Route::delete('/tugas/{id}', [TugasController::class, 'destroy']);
 });
