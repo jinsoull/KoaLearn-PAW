@@ -149,46 +149,67 @@ export default function FlashcardPage() {
             <div className="space-y-5 lg:col-span-8">
               {!sessionDone && activeCard ? (
                 <>
-                  <KoaCard className="flex min-h-[380px] flex-col items-center justify-center px-6 py-10 text-center sm:px-12">
-                    <KoaBadge
-                      variant={flipped ? "green" : "wood"}
-                      className={
-                        flipped
-                          ? "px-4 py-1.5 text-[11px] uppercase tracking-wide"
-                          : "bg-[#FDF0D5] px-4 py-1.5 text-[11px] uppercase tracking-wide text-[#6F4817]"
-                      }
-                    >
-                      KARTU {cardIndex + 1} / {activeDeck.kartu.length} ·{" "}
-                      {flipped ? "SISI BELAKANG (JAWABAN)" : "SISI DEPAN"}
-                    </KoaBadge>
-
-                    <h2
-                      className={`mt-6 max-w-xl font-display font-semibold leading-snug text-koa-text ${
-                        flipped ? "text-xl sm:text-2xl" : "text-2xl sm:text-[32px]"
-                      }`}
-                    >
-                      {flipped ? activeCard.belakang : activeCard.depan}
-                    </h2>
-
-                    <p className="mt-4 text-xs font-semibold text-koa-muted">
-                      {flipped
-                        ? "Tandai di bawah apakah kamu sudah hafal konsep ini."
-                        : "Klik tombol di bawah untuk membalik ke sisi jawaban."}
-                    </p>
-
-                    <div className="mt-6">
-                      <KoaButton
-                        variant="brown"
-                        onClick={() => setFlipped((f) => !f)}
-                        className="h-11 rounded-xl bg-[#6B4A37] px-6 text-sm hover:bg-koa-wood"
+                  {/* key: kartu baru langsung tampil depan, jawaban tidak bocor saat animasi */}
+                  <div key={`${activeDeck.id}-${activeCard.id}`} className="koa-flip">
+                    <div className={`koa-flip-inner ${flipped ? "is-flipped" : ""}`}>
+                      <KoaCard
+                        aria-hidden={flipped}
+                        inert={flipped}
+                        className="koa-flip-face flex min-h-[380px] flex-col items-center justify-center px-6 py-10 text-center sm:px-12"
                       >
-                        <span>
-                          {flipped ? "Lihat pertanyaan" : "Balik kartu"}
-                        </span>
-                        <RotateCw size={15} />
-                      </KoaButton>
+                        <KoaBadge
+                          variant="wood"
+                          className="bg-[#FDF0D5] text-[#6F4817] px-4 py-1.5 text-[11px] uppercase tracking-wide"
+                        >
+                          KARTU {cardIndex + 1} / {activeDeck.kartu.length} · SISI DEPAN
+                        </KoaBadge>
+                        <h2 className="mt-6 max-w-xl break-words font-display text-2xl sm:text-[32px] font-semibold leading-snug text-koa-text">
+                          {activeCard.depan}
+                        </h2>
+                        <p className="mt-4 text-xs font-semibold text-koa-muted">
+                          Klik tombol di bawah untuk membalik ke sisi jawaban.
+                        </p>
+                        <div className="mt-6">
+                          <KoaButton
+                            variant="brown"
+                            onClick={() => setFlipped(true)}
+                            className="h-11 rounded-xl bg-[#6B4A37] px-6 text-sm hover:bg-koa-wood"
+                          >
+                            <span>Balik kartu</span>
+                            <RotateCw size={15} />
+                          </KoaButton>
+                        </div>
+                      </KoaCard>
+                      <KoaCard
+                        aria-hidden={!flipped}
+                        inert={!flipped}
+                        className="koa-flip-face koa-flip-back flex min-h-[380px] flex-col items-center justify-center px-6 py-10 text-center sm:px-12"
+                      >
+                        <KoaBadge
+                          variant="green"
+                          className="px-4 py-1.5 text-[11px] uppercase tracking-wide"
+                        >
+                          KARTU {cardIndex + 1} / {activeDeck.kartu.length} · SISI BELAKANG (JAWABAN)
+                        </KoaBadge>
+                        <h2 className="mt-6 max-w-xl break-words font-display text-xl sm:text-2xl font-semibold leading-snug text-koa-text">
+                          {activeCard.belakang}
+                        </h2>
+                        <p className="mt-4 text-xs font-semibold text-koa-muted">
+                          Tandai di bawah apakah kamu sudah hafal konsep ini.
+                        </p>
+                        <div className="mt-6">
+                          <KoaButton
+                            variant="brown"
+                            onClick={() => setFlipped(false)}
+                            className="h-11 rounded-xl bg-[#6B4A37] px-6 text-sm hover:bg-koa-wood"
+                          >
+                            <span>Lihat pertanyaan</span>
+                            <RotateCw size={15} />
+                          </KoaButton>
+                        </div>
+                      </KoaCard>
                     </div>
-                  </KoaCard>
+                  </div>
 
                   {/* Action Buttons: Belum hafal & Sudah hafal */}
                   <div className="flex items-center justify-center gap-3">
