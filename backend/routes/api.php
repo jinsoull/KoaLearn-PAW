@@ -1,14 +1,16 @@
 <?php
 
+use App\Http\Controllers\AdminController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\DashboardController;
-use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\FlashcardController;
 use App\Http\Controllers\KuisController;
+use App\Http\Controllers\LogBelajarController;
+use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\StreakController;
 use App\Http\Controllers\TugasController;
+use App\Http\Middleware\EnsureUserIsAdmin;
 use Illuminate\Support\Facades\Route;
-use App\Http\Controllers\LogBelajarController;
 
 Route::post('/register', [AuthController::class, 'register']);
 Route::post('/login', [AuthController::class, 'login']);
@@ -47,4 +49,10 @@ Route::middleware('auth:sanctum')->group(function () {
     // Pomodoro & Log Belajar
     Route::get('/log-belajar', [LogBelajarController::class, 'index']);
     Route::post('/log-belajar', [LogBelajarController::class, 'store']);
+
+    Route::middleware(EnsureUserIsAdmin::class)->prefix('admin')->group(function () {
+        Route::get('/users', [AdminController::class, 'index']);
+        Route::patch('/users/{id}', [AdminController::class, 'updateRole']);
+        Route::delete('/users/{id}', [AdminController::class, 'destroy']);
+    });
 });
