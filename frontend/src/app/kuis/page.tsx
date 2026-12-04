@@ -88,6 +88,44 @@ export default function KuisPage() {
     };
   }, []);
 
+  useEffect(() => {
+    if (mode !== "play" || !activeQuiz || exitConfirmOpen || createOpen) return;
+
+    function handleKeyDown(e: KeyboardEvent) {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+
+      if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        setCurrentIdx((i) => Math.max(0, i - 1));
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        setCurrentIdx((i) => Math.min(activeQuiz!.soal.length - 1, i + 1));
+      } else {
+        const upper = e.key.toUpperCase();
+        if (upper === "A" || upper === "B" || upper === "C" || upper === "D") {
+          const soal = activeQuiz!.soal[currentIdx];
+          if (soal) {
+            setAnswers((prev) => ({
+              ...prev,
+              [soal.id]: upper,
+            }));
+          }
+        }
+      }
+    }
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [mode, activeQuiz, currentIdx, exitConfirmOpen, createOpen]);
+
   function startQuiz(quiz: QuizSet) {
     setActiveQuiz(quiz);
     setCurrentIdx(0);
@@ -404,6 +442,18 @@ export default function KuisPage() {
                         </KoaButton>
                       )}
                     </div>
+
+                    <p className="mt-4 text-center text-[11px] font-semibold text-koa-muted">
+                      Shortcut keyboard:{" "}
+                      <span className="rounded bg-koa-panel px-1.5 py-0.5 font-bold text-koa-text">
+                        A–D
+                      </span>{" "}
+                      pilih jawaban ·{" "}
+                      <span className="rounded bg-koa-panel px-1.5 py-0.5 font-bold text-koa-text">
+                        ← / →
+                      </span>{" "}
+                      pindah soal
+                    </p>
                   </KoaCard>
                 );
               })()}

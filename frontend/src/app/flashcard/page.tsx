@@ -28,13 +28,32 @@ export default function FlashcardPage() {
   const [sessionDone, setSessionDone] = useState(false);
   const [savingDeck, setSavingDeck] = useState(false);
 
-  // Modal Buat Set Kartu (mendukung banyak kartu)
+  // Modal Buat Set Kartu (mendukung banyak kartu + Import Cepat copy-paste)
   const [modalOpen, setModalOpen] = useState(false);
+  const [createTab, setCreateTab] = useState<"manual" | "import">("manual");
   const [deckJudul, setDeckJudul] = useState("");
   const [deckMatkul, setDeckMatkul] = useState("Basis Data");
   const [draftCards, setDraftCards] = useState<
     { depan: string; belakang: string }[]
   >([{ depan: "", belakang: "" }]);
+  const [bulkText, setBulkText] = useState("");
+
+  function parseBulkCards(raw: string): { depan: string; belakang: string }[] {
+    return raw
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter((line) => line.includes("|"))
+      .map((line) => {
+        const [depan, ...rest] = line.split("|");
+        return {
+          depan: depan.trim(),
+          belakang: rest.join("|").trim(),
+        };
+      })
+      .filter((c) => c.depan.length > 0 && c.belakang.length > 0);
+  }
+
+  const parsedBulkCards = parseBulkCards(bulkText);
 
   useEffect(() => {
     let active = true;
@@ -54,6 +73,36 @@ export default function FlashcardPage() {
 
   const activeDeck = decks.find((d) => d.id === activeDeckId) ?? decks[0];
   const activeCard = activeDeck.kartu[cardIndex] ?? activeDeck.kartu[0];
+
+  useEffect(() => {
+    if (modalOpen || sessionDone || !activeCard) return;
+
+    function handleKeyDown(e: KeyboardEvent) {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+
+      if (e.code === "Space") {
+        e.preventDefault();
+        setFlipped((f) => !f);
+      } else if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        markCard(false);
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        markCard(true);
+      }
+    }
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  });
 
   function selectDeck(deckId: number) {
     setActiveDeckId(deckId);
@@ -92,9 +141,10 @@ export default function FlashcardPage() {
 
   async function handleCreateDeck(e: React.FormEvent) {
     e.preventDefault();
-    const validCards = draftCards.filter(
-      (c) => c.depan.trim() && c.belakang.trim()
-    );
+    const validCards =
+      createTab === "import"
+        ? parsedBulkCards
+        : draftCards.filter((c) => c.depan.trim() && c.belakang.trim());
     if (!deckJudul.trim() || validCards.length === 0) return;
 
     setSavingDeck(true);
@@ -113,6 +163,8 @@ export default function FlashcardPage() {
       setFlipped(false);
       setSessionDone(false);
       setDeckJudul("");
+      setBulkText("");
+      setCreateTab("manual");
       setDraftCards([{ depan: "", belakang: "" }]);
       setModalOpen(false);
     } finally {
@@ -239,6 +291,22 @@ export default function FlashcardPage() {
                       <Check size={16} />
                     </KoaButton>
                   </div>
+
+                  <p className="text-center text-[11px] font-semibold text-koa-muted">
+                    Shortcut keyboard:{" "}
+                    <span className="rounded bg-koa-panel px-1.5 py-0.5 font-bold text-koa-text">
+                      Spasi
+                    </span>{" "}
+                    balik kartu ·{" "}
+                    <span className="rounded bg-koa-panel px-1.5 py-0.5 font-bold text-koa-text">
+                      ←
+                    </span>{" "}
+                    Belum hafal ·{" "}
+                    <span className="rounded bg-koa-panel px-1.5 py-0.5 font-bold text-koa-text">
+                      →
+                    </span>{" "}
+                    Sudah hafal
+                  </p>
                 </>
               ) : (
                 /* Sesi Selesai Card (08c - Flashcard Sesi Selesai) */
@@ -300,73 +368,140 @@ export default function FlashcardPage() {
                 />
               </div>
 
-              <div className="max-h-[42vh] space-y-3 overflow-y-auto pr-1">
-                {draftCards.map((card, idx) => (
-                  <div
-                    key={idx}
-                    className="space-y-2.5 rounded-2xl border border-koa-border bg-koa-canvas/60 p-3.5"
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="font-display text-xs font-semibold text-koa-green-dark">
-                        Kartu {idx + 1}
-                      </span>
-                      {draftCards.length > 1 && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setDraftCards((prev) =>
-                              prev.filter((_, i) => i !== idx)
-                            )
-                          }
-                          className="text-xs font-bold text-koa-error-text hover:underline cursor-pointer"
-                        >
-                          Hapus
-                        </button>
-                      )}
-                    </div>
-                    <KoaInput
-                      label="Sisi depan (Pertanyaan / Istilah)"
-                      placeholder="Apa fungsi PRIMARY KEY?"
-                      value={card.depan}
-                      onChange={(e) =>
-                        setDraftCards((prev) =>
-                          prev.map((c, i) =>
-                            i === idx ? { ...c, depan: e.target.value } : c
-                          )
-                        )
-                      }
-                      required
-                    />
-                    <KoaInput
-                      label="Sisi belakang (Jawaban / Penjelasan)"
-                      placeholder="Mengidentifikasi setiap baris data secara unik..."
-                      value={card.belakang}
-                      onChange={(e) =>
-                        setDraftCards((prev) =>
-                          prev.map((c, i) =>
-                            i === idx ? { ...c, belakang: e.target.value } : c
-                          )
-                        )
-                      }
-                      required
-                    />
-                  </div>
-                ))}
+              {/* Mode Tab: Input Manual vs Import Cepat Copy-Paste */}
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setCreateTab("manual")}
+                  className={`rounded-full px-4 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
+                    createTab === "manual"
+                      ? "bg-koa-green text-white"
+                      : "bg-koa-panel text-koa-muted hover:text-koa-text"
+                  }`}
+                >
+                  Input Manual
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCreateTab("import")}
+                  className={`rounded-full px-4 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
+                    createTab === "import"
+                      ? "bg-koa-green text-white"
+                      : "bg-koa-chip text-koa-green-dark hover:bg-[#CBEED9]"
+                  }`}
+                >
+                  Import Cepat (Copy-Paste)
+                </button>
               </div>
 
-              <button
-                type="button"
-                onClick={() =>
-                  setDraftCards((prev) => [
-                    ...prev,
-                    { depan: "", belakang: "" },
-                  ])
-                }
-                className="inline-flex items-center gap-1.5 rounded-full bg-koa-chip px-4 py-2 text-xs font-bold text-koa-green-dark transition-colors hover:bg-[#CBEED9] cursor-pointer"
-              >
-                <Plus size={14} />
-                <span>Tambah kartu berikutnya ({draftCards.length + 1})</span>
-              </button>
+              {createTab === "manual" ? (
+                <>
+                  <div className="max-h-[42vh] space-y-3 overflow-y-auto pr-1">
+                    {draftCards.map((card, idx) => (
+                      <div
+                        key={idx}
+                        className="space-y-2.5 rounded-2xl border border-koa-border bg-koa-canvas/60 p-3.5"
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="font-display text-xs font-semibold text-koa-green-dark">
+                            Kartu {idx + 1}
+                          </span>
+                          {draftCards.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setDraftCards((prev) =>
+                                  prev.filter((_, i) => i !== idx)
+                                )
+                              }
+                              className="text-xs font-bold text-koa-error-text hover:underline cursor-pointer"
+                            >
+                              Hapus
+                            </button>
+                          )}
+                        </div>
+                        <KoaInput
+                          label="Sisi depan (Pertanyaan / Istilah)"
+                          placeholder="Apa fungsi PRIMARY KEY?"
+                          value={card.depan}
+                          onChange={(e) =>
+                            setDraftCards((prev) =>
+                              prev.map((c, i) =>
+                                i === idx ? { ...c, depan: e.target.value } : c
+                              )
+                            )
+                          }
+                          required
+                        />
+                        <KoaInput
+                          label="Sisi belakang (Jawaban / Penjelasan)"
+                          placeholder="Mengidentifikasi setiap baris data secara unik..."
+                          value={card.belakang}
+                          onChange={(e) =>
+                            setDraftCards((prev) =>
+                              prev.map((c, i) =>
+                                i === idx
+                                  ? { ...c, belakang: e.target.value }
+                                  : c
+                              )
+                            )
+                          }
+                          required
+                        />
+                      </div>
+                    ))}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setDraftCards((prev) => [
+                        ...prev,
+                        { depan: "", belakang: "" },
+                      ])
+                    }
+                    className="inline-flex items-center gap-1.5 rounded-full bg-koa-chip px-4 py-2 text-xs font-bold text-koa-green-dark transition-colors hover:bg-[#CBEED9] cursor-pointer"
+                  >
+                    <Plus size={14} />
+                    <span>
+                      Tambah kartu berikutnya ({draftCards.length + 1})
+                    </span>
+                  </button>
+                </>
+              ) : (
+                <div className="space-y-2.5">
+                  <label className="block text-[13px] font-bold text-koa-text">
+                    Tempel daftar kartu (1 baris = 1 kartu, format{" "}
+                    <code className="rounded bg-koa-panel px-1.5 py-0.5 text-xs">
+                      Istilah | Jawaban
+                    </code>
+                    )
+                  </label>
+                  <textarea
+                    rows={6}
+                    value={bulkText}
+                    onChange={(e) => setBulkText(e.target.value)}
+                    placeholder={
+                      "1NF | Setiap kolom hanya berisi nilai atomik\n2NF | Tidak ada ketergantungan parsial terhadap primary key\n3NF | Tidak ada ketergantungan transitif antar atribut non-kunci"
+                    }
+                    className="w-full rounded-2xl border border-koa-border bg-white p-3.5 text-sm text-koa-text placeholder:text-koa-muted/70 focus:border-koa-green-focus focus:outline-none"
+                    required
+                  />
+                  <div className="flex items-center justify-between text-xs font-bold">
+                    <span
+                      className={
+                        parsedBulkCards.length > 0
+                          ? "text-koa-green-dark"
+                          : "text-koa-muted"
+                      }
+                    >
+                      {parsedBulkCards.length > 0
+                        ? `✓ ${parsedBulkCards.length} kartu siap diimpor ke MySQL`
+                        : "Pisahkan pertanyaan dan jawaban dengan tanda |"}
+                    </span>
+                  </div>
+                </div>
+              )}
 
               <div className="flex justify-end gap-2 pt-2">
                 <KoaButton
