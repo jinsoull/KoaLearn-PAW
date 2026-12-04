@@ -14,6 +14,11 @@ class DashboardSummaryTest extends TestCase
     public function test_dashboard_summary_uses_quiz_history_and_flashcard_json(): void
     {
         $user = User::factory()->create();
+        $user->mataKuliah()->create([
+            'kode' => 'BD-01',
+            'nama' => 'Basis Data',
+            'warna' => '#2E8555',
+        ]);
         Sanctum::actingAs($user);
 
         $quiz = $this->postJson('/api/kuis', [

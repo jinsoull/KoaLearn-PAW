@@ -2,8 +2,11 @@
 
 namespace Tests\Feature;
 
+use App\Models\Flashcard;
+use App\Models\Kuis;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
@@ -21,6 +24,7 @@ class KuisFlashcardStreakTest extends TestCase
     public function test_user_can_create_submit_quiz_and_increment_streak(): void
     {
         $user = User::factory()->create();
+        $this->createCourse($user);
         Sanctum::actingAs($user);
 
         // Buat kuis dengan 2 soal
@@ -95,6 +99,7 @@ class KuisFlashcardStreakTest extends TestCase
     public function test_quiz_update_revalidates_nested_questions_and_unknown_answers_are_rejected(): void
     {
         $user = User::factory()->create();
+        $this->createCourse($user);
         Sanctum::actingAs($user);
 
         $quiz = $this->postJson('/api/kuis', [
@@ -125,6 +130,7 @@ class KuisFlashcardStreakTest extends TestCase
     public function test_user_can_create_flashcard_deck_and_update_mastery_status(): void
     {
         $user = User::factory()->create();
+        $this->createCourse($user);
         Sanctum::actingAs($user);
 
         $createRes = $this->postJson('/api/flashcard', [
@@ -152,5 +158,98 @@ class KuisFlashcardStreakTest extends TestCase
             'kartu_id' => 999,
             'hafal' => true,
         ])->assertNotFound();
+    }
+
+    public function test_quizzes_and_flashcards_require_the_users_registered_course(): void
+    {
+        $user = User::factory()->create();
+        $this->createCourse($user, 'Basis Data');
+        Sanctum::actingAs($user);
+
+        $quizPayload = [
+            'mata_kuliah' => 'Pemrograman Web',
+            'judul' => 'Kuis tidak terdaftar',
+            'soal' => [[
+                'pertanyaan' => 'Soal?',
+                'opsi' => [
+                    ['kode' => 'A', 'teks' => 'Satu'],
+                    ['kode' => 'B', 'teks' => 'Dua'],
+                ],
+                'kunci' => 'A',
+            ]],
+        ];
+        $this->postJson('/api/kuis', $quizPayload)->assertUnprocessable();
+        $this->postJson('/api/flashcard', [
+            'judul' => 'Kartu tidak terdaftar',
+            'mata_kuliah' => 'Pemrograman Web',
+            'kartu' => [['depan' => 'Istilah', 'belakang' => 'Makna']],
+        ])->assertUnprocessable();
+
+        $this->postJson('/api/kuis', [
+            ...$quizPayload,
+            'mata_kuliah' => 'Basis Data',
+        ])->assertCreated();
+        $this->postJson('/api/flashcard', [
+            'judul' => 'Kartu Basis Data',
+            'mata_kuliah' => 'Basis Data',
+            'kartu' => [['depan' => 'Istilah', 'belakang' => 'Makna']],
+        ])->assertCreated();
+
+        Kuis::create([
+            'user_id' => $user->id,
+            'mata_kuliah' => 'Mata Kuliah Lama',
+            'judul' => 'Kuis lama',
+            'soal' => [],
+        ]);
+        Flashcard::create([
+            'user_id' => $user->id,
+            'mata_kuliah' => 'Mata Kuliah Lama',
+            'judul' => 'Kartu lama',
+            'kartu' => [],
+        ]);
+        $this->getJson('/api/kuis')->assertJsonCount(1, 'kuis');
+        $this->getJson('/api/flashcard')->assertJsonCount(1, 'decks');
+
+        $otherUser = User::factory()->create();
+        Sanctum::actingAs($otherUser);
+        $this->getJson('/api/kuis')->assertOk()->assertExactJson(['kuis' => [], 'riwayat' => []]);
+        $this->getJson('/api/flashcard')->assertOk()->assertExactJson(['decks' => []]);
+    }
+
+    public function test_unregistered_demo_quiz_history_does_not_create_a_fake_streak(): void
+    {
+        $user = User::factory()->create();
+        $quiz = Kuis::create([
+            'user_id' => $user->id,
+            'mata_kuliah' => 'Mata Kuliah Lama',
+            'judul' => 'Kuis lama',
+            'soal' => [],
+        ]);
+        DB::table('kuis_riwayat')->insert([
+            'user_id' => $user->id,
+            'kuis_id' => $quiz->id,
+            'judul' => $quiz->judul,
+            'mata_kuliah' => $quiz->mata_kuliah,
+            'skor' => 100,
+            'benar' => 1,
+            'total_soal' => 1,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        Sanctum::actingAs($user);
+
+        $this->getJson('/api/streak')
+            ->assertOk()
+            ->assertJsonPath('streak_aktif', 0)
+            ->assertJsonPath('hari_tercapai', 0);
+    }
+
+    private function createCourse(User $user, string $name = 'Basis Data'): void
+    {
+        $user->mataKuliah()->create([
+            'kode' => strtoupper(substr(md5($name), 0, 8)),
+            'nama' => $name,
+            'warna' => '#2E8555',
+        ]);
     }
 }

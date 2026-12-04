@@ -22,30 +22,6 @@ export interface WeeklyDayItem {
   expression: KoalaExpression;
 }
 
-export const FIGMA_WEEKLY_DAYS: WeeklyDayItem[] = [
-  { key: "sen", label: "Sen", menit: 25, selesai: true, expression: "calm" },
-  { key: "sel", label: "Sel", menit: 50, selesai: true, expression: "happy" },
-  { key: "rab", label: "Rab", menit: 25, selesai: true, expression: "wink" },
-  { key: "kam", label: "Kam", menit: 40, selesai: true, expression: "alert" },
-  { key: "jum", label: "Jum", menit: 30, selesai: true, expression: "star" },
-  {
-    key: "sab",
-    label: "Sab · Hari ini",
-    menit: 45,
-    selesai: true,
-    isToday: true,
-    expression: "cool",
-  },
-  {
-    key: "min",
-    label: "Min",
-    menit: 0,
-    selesai: false,
-    isRest: true,
-    expression: "zzz",
-  },
-];
-
 function KoalaExpressionFace({ expression }: { expression: KoalaExpression }) {
   return (
     <svg
@@ -167,13 +143,12 @@ function KoalaExpressionFace({ expression }: { expression: KoalaExpression }) {
 
 interface WeeklyStreakCardProps {
   days: WeeklyDayItem[];
-  onToggleDay?: (key: string) => void;
 }
 
-export function WeeklyStreakCard({ days, onToggleDay }: WeeklyStreakCardProps) {
+export function WeeklyStreakCard({ days }: WeeklyStreakCardProps) {
   const achievedCount = days.filter((d) => d.selesai).length;
   const todayItem = days.find((d) => d.isToday);
-  const todayMinutes = todayItem?.menit ?? 45;
+  const todayMinutes = todayItem?.menit ?? 0;
 
   return (
     <KoaCard className="p-6">
@@ -195,12 +170,9 @@ export function WeeklyStreakCard({ days, onToggleDay }: WeeklyStreakCardProps) {
               : "border border-koa-border bg-[#F4F6F4]";
 
           return (
-            <button
+            <div
               key={day.key}
-              type="button"
-              onClick={() => onToggleDay?.(day.key)}
-              title="Klik untuk ubah status harian"
-              className={`flex flex-col items-center justify-between rounded-2xl px-2 py-3 text-center transition-transform hover:-translate-y-0.5 cursor-pointer ${cardStyle}`}
+              className={`flex flex-col items-center justify-between rounded-2xl px-2 py-3 text-center ${cardStyle}`}
             >
               <span
                 className={`text-[11px] font-bold ${
@@ -233,7 +205,7 @@ export function WeeklyStreakCard({ days, onToggleDay }: WeeklyStreakCardProps) {
                     ? `${day.menit}m`
                     : "Belum"}
               </span>
-            </button>
+            </div>
           );
         })}
       </div>

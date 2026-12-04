@@ -7,6 +7,7 @@ import { KoaBadge } from "@/components/ui/KoaBadge";
 import { KoaButton } from "@/components/ui/KoaButton";
 import { KoaInput } from "@/components/ui/KoaInput";
 import { KoaModal } from "@/components/ui/KoaModal";
+import { listMataKuliah, type MataKuliahDto } from "@/lib/mataKuliahApi";
 import {
   cancelPomodoroSession,
   completePomodoroSession,
@@ -38,7 +39,13 @@ export default function PomodoroPage() {
   const [running, setRunning] = useState(false);
 
   const [matkul, setMatkul] = useState("");
-  const [targetFokus, setTargetFokus] = useState("Review Bab 4 Normalisasi");
+  const [targetFokus, setTargetFokus] = useState("");
+  const [courses, setCourses] = useState<MataKuliahDto[]>([]);
+  const [coursesLoading, setCoursesLoading] = useState(true);
+  const [coursesError, setCoursesError] = useState("");
+  const selectedMatkul = courses.some((course) => course.nama === matkul)
+    ? matkul
+    : "";
   const [logs, setLogs] = useState<StudyLog[]>([]);
   const [activeSession, setActiveSession] = useState<{
     id: number;
@@ -75,6 +82,23 @@ export default function PomodoroPage() {
         if (active) {
           setLogsError(error instanceof Error ? error.message : "Riwayat sesi gagal dimuat.");
         }
+      });
+
+    listMataKuliah()
+      .then((items) => {
+        if (active) setCourses(items);
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          setCoursesError(
+            error instanceof Error
+              ? error.message
+              : "Daftar mata kuliah gagal dimuat."
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setCoursesLoading(false);
       });
 
     getActivePomodoroSession()
@@ -190,7 +214,7 @@ export default function PomodoroPage() {
         setRunning(true);
       } else {
         const { session } = await startPomodoroSession({
-          mata_kuliah: matkul.trim() || null,
+          mata_kuliah: selectedMatkul || null,
           durasi_menit: durations.fokus,
         });
         setActiveSession(session);
@@ -327,15 +351,43 @@ export default function PomodoroPage() {
 
               {/* Inputs */}
               <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <KoaInput
-                  label="Mata kuliah (opsional)"
-                  placeholder="Basis Data Lanjut"
-                  value={matkul}
-                  onChange={(e) => setMatkul(e.target.value)}
-                />
+                <div>
+                  <label className="mb-1.5 block text-[13px] font-bold text-koa-text">
+                    Mata kuliah (opsional)
+                  </label>
+                  <select
+                    value={selectedMatkul}
+                    onChange={(e) => setMatkul(e.target.value)}
+                    disabled={coursesLoading || timerBusy || Boolean(activeSession)}
+                    className="h-11 w-full rounded-xl border border-koa-border bg-white px-3.5 text-[15px] text-koa-text outline-none focus:border-koa-green-focus disabled:opacity-60"
+                  >
+                    <option value="">
+                      {coursesLoading ? "Memuat mata kuliah..." : "Tanpa mata kuliah"}
+                    </option>
+                    {courses.map((course) => (
+                      <option key={course.id} value={course.nama}>
+                        {course.nama}
+                      </option>
+                    ))}
+                  </select>
+                  {!coursesLoading && !coursesError && courses.length === 0 && (
+                    <p className="mt-1 text-[11px] text-koa-muted">
+                      Tambahkan mata kuliah di{" "}
+                      <a href="/mata-kuliah" className="font-bold underline">
+                        menu Mata Kuliah
+                      </a>
+                      .
+                    </p>
+                  )}
+                  {coursesError && (
+                    <p role="alert" className="mt-1 text-[11px] text-koa-error-text">
+                      {coursesError}
+                    </p>
+                  )}
+                </div>
                 <KoaInput
                   label="Target fokus (opsional)"
-                  placeholder="Review Bab 4 Normalisasi"
+                  placeholder="Contoh: Ulas materi sebelum kuis"
                   value={targetFokus}
                   onChange={(e) => setTargetFokus(e.target.value)}
                 />
@@ -383,7 +435,7 @@ export default function PomodoroPage() {
                     </span>
                     <span className="mt-2 max-w-[165px] truncate text-[10px] font-extrabold uppercase tracking-wider text-koa-green-dark">
                       {mode === "fokus"
-                        ? `SESI FOKUS · ${(matkul.trim() || "BASIS DATA").toUpperCase()}`
+                        ? `SESI FOKUS · ${(selectedMatkul || "TANPA MATA KULIAH").toUpperCase()}`
                         : mode === "pendek"
                           ? "ISTIRAHAT PENDEK"
                           : "ISTIRAHAT PANJANG"}

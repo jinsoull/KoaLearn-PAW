@@ -15,19 +15,20 @@ class DemoDataSeeder extends Seeder
     public function run(): void
     {
         $demoUser = User::firstOrCreate(
-            ['email' => 'aisyah@student.ub.ac.id'],
-            [
-                'name' => 'Aisyah Berlianti Afriandi',
-                'password' => Hash::make('password123'),
-            ]
-        );
-
-        User::firstOrCreate(
             ['email' => 'demo@koalearn.test'],
             [
                 'name' => 'Koalaner Demo',
                 'password' => Hash::make('password123'),
             ]
+        );
+
+        $demoUser->mataKuliah()->firstOrCreate(
+            ['kode' => 'CIF61008'],
+            ['nama' => 'Basis Data', 'dosen' => 'Tim Dosen', 'warna' => '#B87B3B']
+        );
+        $demoUser->mataKuliah()->firstOrCreate(
+            ['kode' => 'CIF61015'],
+            ['nama' => 'Pemrograman Web', 'dosen' => 'Tim Dosen', 'warna' => '#2E8555']
         );
 
         $kuisNormalisasi = Kuis::firstOrCreate(

@@ -8,6 +8,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 class KuisController extends Controller
@@ -15,13 +16,16 @@ class KuisController extends Controller
     public function index(Request $request): JsonResponse
     {
         $userId = $request->user()->id;
+        $courseNames = $request->user()->mataKuliah()->select('nama');
 
         return response()->json([
             'kuis' => Kuis::where('user_id', $userId)
+                ->whereIn('mata_kuliah', $courseNames)
                 ->orderByDesc('created_at')
                 ->get()
                 ->map(fn (Kuis $item) => $this->formatKuis($item)),
             'riwayat' => KuisRiwayat::where('user_id', $userId)
+                ->whereIn('mata_kuliah', $courseNames)
                 ->orderByDesc('created_at')
                 ->limit(20)
                 ->get()
@@ -148,7 +152,12 @@ class KuisController extends Controller
     {
         $presence = $isCreate ? ['required'] : ['sometimes', 'required'];
         $data = $request->validate([
-            'mata_kuliah' => [...$presence, 'string', 'max:120'],
+            'mata_kuliah' => [
+                ...$presence,
+                'string',
+                'max:150',
+                Rule::exists('mata_kuliah', 'nama')->where('user_id', $request->user()->id),
+            ],
             'judul' => [...$presence, 'string', 'max:180'],
             'soal' => [...$presence, 'array', 'min:1', 'max:100'],
             'soal.*.pertanyaan' => ['required', 'string', 'max:2000'],

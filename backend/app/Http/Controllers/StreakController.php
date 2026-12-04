@@ -17,8 +17,10 @@ class StreakController extends Controller
 
         $dailyMinutes = [];
         $activityDates = [];
+        $courseNames = $request->user()->mataKuliah()->select('nama');
 
         $quizRows = KuisRiwayat::where('user_id', $userId)
+            ->whereIn('mata_kuliah', $courseNames)
             ->selectRaw('DATE(created_at) as tanggal')
             ->groupBy('tanggal')
             ->get();

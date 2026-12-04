@@ -9,6 +9,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 class PomodoroSessionController extends Controller
@@ -28,7 +29,12 @@ class PomodoroSessionController extends Controller
     public function start(Request $request): JsonResponse
     {
         $data = $request->validate([
-            'mata_kuliah' => ['nullable', 'string', 'max:100'],
+            'mata_kuliah' => [
+                'nullable',
+                'string',
+                'max:150',
+                Rule::exists('mata_kuliah', 'nama')->where('user_id', $request->user()->id),
+            ],
             'durasi_menit' => ['required', 'integer', 'min:1', 'max:90'],
         ]);
 

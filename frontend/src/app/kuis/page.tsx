@@ -9,8 +9,6 @@ import { KoaButton } from "@/components/ui/KoaButton";
 import { KoaInput } from "@/components/ui/KoaInput";
 import { KoaModal } from "@/components/ui/KoaModal";
 import {
-  INITIAL_QUIZ_HISTORY,
-  INITIAL_QUIZ_SETS,
   type QuizHistoryItem,
   type QuizSet,
 } from "@/lib/studyData";
@@ -19,6 +17,7 @@ import {
   fetchKuisList,
   submitKuisApi,
 } from "@/lib/studyApi";
+import { listMataKuliah, type MataKuliahDto } from "@/lib/mataKuliahApi";
 
 type QuizMode = "list" | "play" | "result";
 
@@ -41,12 +40,14 @@ const createEmptyQuestion = (): DraftQuestion => ({
 });
 
 export default function KuisPage() {
-  const [quizSets, setQuizSets] = useState<QuizSet[]>(INITIAL_QUIZ_SETS);
-  const [history, setHistory] =
-    useState<QuizHistoryItem[]>(INITIAL_QUIZ_HISTORY);
+  const [quizSets, setQuizSets] = useState<QuizSet[]>([]);
+  const [history, setHistory] = useState<QuizHistoryItem[]>([]);
   const [loadingApi, setLoadingApi] = useState(true);
   const [apiAvailable, setApiAvailable] = useState(false);
   const [apiNotice, setApiNotice] = useState("");
+  const [courses, setCourses] = useState<MataKuliahDto[]>([]);
+  const [loadingCourses, setLoadingCourses] = useState(true);
+  const [coursesError, setCoursesError] = useState("");
   const [savingQuiz, setSavingQuiz] = useState(false);
   const [submittingQuiz, setSubmittingQuiz] = useState(false);
 
@@ -71,7 +72,7 @@ export default function KuisPage() {
   // Modal Buat / Edit Kuis (mendukung banyak soal)
   const [createOpen, setCreateOpen] = useState(false);
   const [newTitle, setNewTitle] = useState("");
-  const [newMatkul, setNewMatkul] = useState("Basis Data");
+  const [newMatkul, setNewMatkul] = useState("");
   const [draftQuestions, setDraftQuestions] = useState<DraftQuestion[]>([
     createEmptyQuestion(),
   ]);
@@ -90,10 +91,35 @@ export default function KuisPage() {
       .catch(() => {
         if (!active) return;
         setApiAvailable(false);
-        setApiNotice("Backend belum aktif — contoh lokal ditampilkan, hasil tidak dapat disimpan.");
+        setApiNotice("Data kuis gagal dimuat dari backend.");
       })
       .finally(() => {
         if (active) setLoadingApi(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    listMataKuliah()
+      .then((items) => {
+        if (!active) return;
+        setCourses(items);
+        setNewMatkul((current) => current || items[0]?.nama || "");
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          setCoursesError(
+            error instanceof Error
+              ? error.message
+              : "Daftar mata kuliah gagal dimuat."
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setLoadingCourses(false);
       });
     return () => {
       active = false;
@@ -195,6 +221,10 @@ export default function KuisPage() {
       setFormError("Judul kuis wajib diisi.");
       return;
     }
+    if (!courses.some((course) => course.nama === newMatkul)) {
+      setFormError("Pilih mata kuliah yang sudah ditambahkan ke akunmu.");
+      return;
+    }
 
     const invalidIdx = draftQuestions.findIndex(
       (q) => !q.pertanyaan.trim() || !q.optA.trim() || !q.optB.trim()
@@ -210,7 +240,7 @@ export default function KuisPage() {
     setFormError("");
     try {
       const res = await createKuisApi({
-        mata_kuliah: newMatkul.trim() || "Umum",
+        mata_kuliah: newMatkul,
         judul: newTitle.trim(),
         soal: draftQuestions.map((q) => ({
           ringkasan: q.pertanyaan.trim().slice(0, 48),
@@ -259,10 +289,25 @@ export default function KuisPage() {
                       {apiNotice}
                     </p>
                   )}
+                  {coursesError && (
+                    <p role="alert" className="text-xs font-semibold text-koa-error-text">
+                      {coursesError}
+                    </p>
+                  )}
+                  {!loadingCourses && !coursesError && courses.length === 0 && (
+                    <p className="text-xs font-semibold text-koa-muted">
+                      Tambahkan mata kuliah dahulu di{" "}
+                      <a href="/mata-kuliah" className="text-koa-green-dark underline">
+                        menu Mata Kuliah
+                      </a>
+                      .
+                    </p>
+                  )}
                 </div>
                 <KoaButton
                   variant="primary"
                   onClick={() => setCreateOpen(true)}
+                  disabled={!apiAvailable || loadingCourses || courses.length === 0}
                   className="h-11 rounded-xl px-5"
                 >
                   <Plus size={16} />
@@ -272,7 +317,15 @@ export default function KuisPage() {
 
               {/* 3-Card Grid Daftar Kuis */}
               <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
-                {quizSets.map((quiz) => (
+                {loadingApi ? (
+                  <KoaCard className="p-6 text-sm text-koa-muted md:col-span-3">
+                    Memuat daftar kuis...
+                  </KoaCard>
+                ) : quizSets.length === 0 ? (
+                  <KoaCard className="p-6 text-sm text-koa-muted md:col-span-3">
+                    Belum ada kuis untuk mata kuliah yang kamu tambahkan.
+                  </KoaCard>
+                ) : quizSets.map((quiz) => (
                   <KoaCard key={quiz.id} className="flex flex-col justify-between p-6">
                     <div>
                       <KoaBadge variant="wood" className="bg-[#FDF0D5] text-[#6F4817]">
@@ -320,7 +373,13 @@ export default function KuisPage() {
                 </h2>
 
                 <div className="space-y-3">
-                  {history.map((item) => {
+                  {loadingApi ? (
+                    <p className="text-sm text-koa-muted">Memuat riwayat kuis...</p>
+                  ) : history.length === 0 ? (
+                    <p className="text-sm text-koa-muted">
+                      Riwayat kuis akan muncul setelah kamu menyelesaikan kuis.
+                    </p>
+                  ) : history.map((item) => {
                     const isHigh = item.skor >= 80;
                     return (
                       <div
@@ -626,14 +685,33 @@ export default function KuisPage() {
                   onChange={(e) => setNewTitle(e.target.value)}
                   required
                 />
-                <KoaInput
-                  label="Mata kuliah"
-                  placeholder="Contoh: Basis Data"
-                  value={newMatkul}
-                  onChange={(e) => setNewMatkul(e.target.value)}
-                  required
-                />
+                <div>
+                  <label className="mb-1.5 block text-[13px] font-bold text-koa-text">
+                    Mata kuliah
+                  </label>
+                  <select
+                    value={newMatkul}
+                    onChange={(e) => setNewMatkul(e.target.value)}
+                    required
+                    disabled={loadingCourses || courses.length === 0}
+                    className="h-11 w-full rounded-xl border border-koa-border bg-white px-3.5 text-[15px] text-koa-text outline-none focus:border-koa-green-focus disabled:opacity-60"
+                  >
+                    <option value="" disabled>
+                      {loadingCourses ? "Memuat mata kuliah..." : "Pilih mata kuliah"}
+                    </option>
+                    {courses.map((course) => (
+                      <option key={course.id} value={course.nama}>
+                        {course.nama}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
+              {courses.length === 0 && !loadingCourses && (
+                <p className="text-xs text-koa-muted">
+                  Tambahkan mata kuliah di menu Mata Kuliah sebelum membuat kuis.
+                </p>
+              )}
 
               <div className="max-h-[46vh] space-y-4 overflow-y-auto pr-1">
                 {draftQuestions.map((q, idx) => (

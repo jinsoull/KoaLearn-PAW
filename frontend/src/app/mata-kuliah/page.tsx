@@ -34,7 +34,6 @@ interface MateriFile {
   tipe: "PDF" | "PNG";
   ukuran: string;
   bookmarked: boolean;
-  url?: string; // URL file lokal (mode simulasi)
 }
 
 const MAX_BYTES = 10 * 1024 * 1024;
@@ -58,49 +57,6 @@ function toMateriFile(m: MateriDto): MateriFile {
   };
 }
 
-const INITIAL_MATERI: MateriFile[] = [
-  {
-    id: 1,
-    mataKuliahId: 1,
-    nama: "Bab 4 - Normalisasi Basis Data.pdf",
-    mataKuliah: "Basis Data",
-    info: "12 halaman · PDF",
-    tipe: "PDF",
-    ukuran: "2.4 MB",
-    bookmarked: true,
-  },
-  {
-    id: 2,
-    mataKuliahId: 2,
-    nama: "Slide REST API & Laravel Sanctum.pdf",
-    mataKuliah: "Pemrograman Web",
-    info: "28 halaman · PDF",
-    tipe: "PDF",
-    ukuran: "4.1 MB",
-    bookmarked: true,
-  },
-  {
-    id: 3,
-    mataKuliahId: 1,
-    nama: "Diagram ERD Sistem Akademik.png",
-    mataKuliah: "Basis Data",
-    info: "Gambar PNG",
-    tipe: "PNG",
-    ukuran: "840 KB",
-    bookmarked: false,
-  },
-  {
-    id: 4,
-    mataKuliahId: 1,
-    nama: "Catatan SQL Join & Indexing.pdf",
-    mataKuliah: "Basis Data",
-    info: "9 halaman · PDF",
-    tipe: "PDF",
-    ukuran: "1.2 MB",
-    bookmarked: false,
-  },
-];
-
 type ActiveFilter = "Semua" | "Bookmark" | number;
 
 export default function MateriPage() {
@@ -115,8 +71,6 @@ export default function MateriPage() {
   const [newMataKuliahCode, setNewMataKuliahCode] = useState("");
   const [newMataKuliahName, setNewMataKuliahName] = useState("");
   const [newMataKuliahLecturer, setNewMataKuliahLecturer] = useState("");
-  // true selama endpoint /materi belum ada di backend
-  const [simulasi, setSimulasi] = useState(false);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState("");
   const [previewUrl, setPreviewUrl] = useState("");
@@ -141,12 +95,7 @@ export default function MateriPage() {
     listMateri()
       .then((data) => setFiles(data.map(toMateriFile)))
       .catch((err: ApiError) => {
-        if (err.status === 404) {
-          setSimulasi(true);
-          setFiles(INITIAL_MATERI);
-        } else {
-          setErrorMsg(err.message);
-        }
+        setErrorMsg(err.message);
       })
       .finally(() => setLoading(false));
   }, []);
@@ -172,7 +121,7 @@ export default function MateriPage() {
   }, []);
 
   useEffect(() => {
-    if (!previewFile || previewFile.url || simulasi) return;
+    if (!previewFile) return;
 
     let cancelled = false;
     let objectUrl = "";
@@ -189,11 +138,11 @@ export default function MateriPage() {
       cancelled = true;
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [previewFile, simulasi]);
+  }, [previewFile]);
 
   function openPreview(file: MateriFile) {
     setErrorMsg("");
-    setPreviewUrl(file.url ?? "");
+    setPreviewUrl("");
     setPreviewFile(file);
   }
 
@@ -221,7 +170,6 @@ export default function MateriPage() {
   async function toggleBookmark(id: number) {
     setErrorMsg("");
     flipBookmark(id);
-    if (simulasi) return;
     try {
       await setBookmark(id);
     } catch (err) {
@@ -234,8 +182,7 @@ export default function MateriPage() {
     if (!window.confirm(`Hapus "${file.nama}"?`)) return;
     setErrorMsg("");
     try {
-      if (!simulasi) await removeMateri(file.id);
-      if (file.url) URL.revokeObjectURL(file.url);
+      await removeMateri(file.id);
       setFiles((prev) => prev.filter((f) => f.id !== file.id));
     } catch (err) {
       setErrorMsg((err as ApiError).message);
@@ -344,20 +291,7 @@ export default function MateriPage() {
     setUploading(true);
     setUploadError("");
     try {
-      const baru: MateriFile = simulasi
-        ? {
-            ...toMateriFile({
-              id: Date.now(),
-              mata_kuliah_id: course.id,
-              nama,
-              mata_kuliah: course.nama,
-              tipe,
-              ukuran: berkas.size,
-              bookmarked: false,
-            }),
-            url: URL.createObjectURL(berkas),
-          }
-        : toMateriFile(await uploadMateri(berkas, nama, course.id));
+      const baru = toMateriFile(await uploadMateri(berkas, nama, course.id));
       setFiles((prev) => [baru, ...prev]);
       closeUpload();
     } catch (err) {
@@ -485,11 +419,6 @@ export default function MateriPage() {
             </p>
           )}
 
-          {simulasi && (
-            <p className="rounded-2xl bg-[#FDF0D5] px-4 py-2.5 text-xs font-bold text-[#6F4817]">
-              Mode simulasi: API materi belum tersedia, perubahan hilang saat halaman dimuat ulang.
-            </p>
-          )}
           {errorMsg && (
             <p role="alert" className="rounded-2xl bg-koa-error-bg px-4 py-2.5 text-xs font-bold text-koa-error-text">
               {errorMsg}
@@ -563,15 +492,13 @@ export default function MateriPage() {
                       </button>
                       <button
                         type="button"
-                        disabled={simulasi}
                         onClick={() => {
                           setQuizMateri(file);
                           setQuestionCount("5");
                           setQuizConsent(false);
                           setQuizError("");
                         }}
-                        title={simulasi ? "Unggah materi ke backend untuk membuat kuis." : undefined}
-                        className="rounded-full bg-[#FDF0D5] px-4 py-1.5 text-xs font-bold text-[#6F4817] transition-colors hover:bg-[#F9E3B8] disabled:cursor-not-allowed disabled:opacity-50"
+                        className="rounded-full bg-[#FDF0D5] px-4 py-1.5 text-xs font-bold text-[#6F4817] transition-colors hover:bg-[#F9E3B8]"
                       >
                         Buat kuis AI
                       </button>
@@ -617,9 +544,7 @@ export default function MateriPage() {
               />
             ) : (
               <p className="rounded-2xl border border-koa-border bg-koa-canvas p-6 text-center text-xs text-koa-muted">
-                {simulasi
-                  ? "Ini data contoh, belum ada file aslinya. Unggah file untuk mencoba preview."
-                  : "Memuat file..."}
+                Memuat file...
               </p>
             )}
             <div className="mt-4 flex justify-end">

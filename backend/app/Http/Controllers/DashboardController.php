@@ -23,14 +23,23 @@ class DashboardController extends Controller
 
         $materi = $this->ownedBy('materi', $userId);
         $log = $this->ownedBy('log_belajar', $userId, ['durasi_menit']);
+        $hasCourseSchema = Schema::hasColumns('mata_kuliah', ['user_id', 'nama']);
+        $courseNames = $hasCourseSchema
+            ? DB::table('mata_kuliah')->where('user_id', $userId)->select('nama')
+            : null;
 
-        $skor = Schema::hasColumns('kuis_riwayat', ['user_id', 'skor'])
-            ? DB::table('kuis_riwayat')->where('user_id', $userId)->avg('skor')
+        $skor = $courseNames !== null
+            && Schema::hasColumns('kuis_riwayat', ['user_id', 'mata_kuliah', 'skor'])
+            ? DB::table('kuis_riwayat')
+                ->where('user_id', $userId)
+                ->whereIn('mata_kuliah', $courseNames)
+                ->avg('skor')
             : null;
 
         $cards = null;
-        if (Schema::hasColumns('flashcard', ['user_id', 'kartu'])) {
+        if ($courseNames !== null && Schema::hasColumns('flashcard', ['user_id', 'mata_kuliah', 'kartu'])) {
             $cards = Flashcard::where('user_id', $userId)
+                ->whereIn('mata_kuliah', $courseNames)
                 ->get(['kartu'])
                 ->flatMap(fn (Flashcard $deck) => $deck->kartu ?? []);
         }

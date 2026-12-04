@@ -15,6 +15,11 @@ class PomodoroSessionTest extends TestCase
     public function test_focus_log_requires_server_elapsed_time_and_completion_is_idempotent(): void
     {
         $user = User::factory()->create();
+        $user->mataKuliah()->create([
+            'kode' => 'BD-01',
+            'nama' => 'Basis Data',
+            'warna' => '#2E8555',
+        ]);
         Sanctum::actingAs($user);
         Carbon::setTestNow('2026-12-04 10:00:00');
 
@@ -102,6 +107,17 @@ class PomodoroSessionTest extends TestCase
         Sanctum::actingAs($user);
         $this->postJson('/api/pomodoro/sessions', ['durasi_menit' => 91])
             ->assertUnprocessable();
+    }
+
+    public function test_session_rejects_a_course_not_registered_to_the_user(): void
+    {
+        $user = User::factory()->create();
+        Sanctum::actingAs($user);
+
+        $this->postJson('/api/pomodoro/sessions', [
+            'mata_kuliah' => 'Basis Data',
+            'durasi_menit' => 25,
+        ])->assertUnprocessable();
     }
 
     public function test_running_session_can_be_cancelled_without_creating_a_log(): void

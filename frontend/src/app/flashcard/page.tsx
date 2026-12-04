@@ -9,7 +9,6 @@ import { KoaButton } from "@/components/ui/KoaButton";
 import { KoaInput } from "@/components/ui/KoaInput";
 import { KoaModal } from "@/components/ui/KoaModal";
 import {
-  INITIAL_FLASHCARD_DECKS,
   type FlashcardDeck,
 } from "@/lib/studyData";
 import {
@@ -17,12 +16,11 @@ import {
   fetchFlashcardDecks,
   updateFlashcardStatusApi,
 } from "@/lib/studyApi";
+import { listMataKuliah, type MataKuliahDto } from "@/lib/mataKuliahApi";
 
 export default function FlashcardPage() {
-  const [decks, setDecks] = useState<FlashcardDeck[]>(INITIAL_FLASHCARD_DECKS);
-  const [activeDeckId, setActiveDeckId] = useState<number>(
-    INITIAL_FLASHCARD_DECKS[0].id
-  );
+  const [decks, setDecks] = useState<FlashcardDeck[]>([]);
+  const [activeDeckId, setActiveDeckId] = useState(0);
   const [cardIndex, setCardIndex] = useState(0);
   const [flipped, setFlipped] = useState(false);
   const [sessionDone, setSessionDone] = useState(false);
@@ -31,12 +29,15 @@ export default function FlashcardPage() {
   const [apiError, setApiError] = useState("");
   const [loadingApi, setLoadingApi] = useState(true);
   const [reloadKey, setReloadKey] = useState(0);
+  const [courses, setCourses] = useState<MataKuliahDto[]>([]);
+  const [loadingCourses, setLoadingCourses] = useState(true);
+  const [coursesError, setCoursesError] = useState("");
 
   // Modal Buat Set Kartu (mendukung banyak kartu + Import Cepat copy-paste)
   const [modalOpen, setModalOpen] = useState(false);
   const [createTab, setCreateTab] = useState<"manual" | "import">("manual");
   const [deckJudul, setDeckJudul] = useState("");
-  const [deckMatkul, setDeckMatkul] = useState("Basis Data");
+  const [deckMatkul, setDeckMatkul] = useState("");
   const [draftCards, setDraftCards] = useState<
     { depan: string; belakang: string }[]
   >([{ depan: "", belakang: "" }]);
@@ -85,6 +86,31 @@ export default function FlashcardPage() {
       active = false;
     };
   }, [reloadKey]);
+
+  useEffect(() => {
+    let active = true;
+    listMataKuliah()
+      .then((items) => {
+        if (!active) return;
+        setCourses(items);
+        setDeckMatkul((current) => current || items[0]?.nama || "");
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          setCoursesError(
+            error instanceof Error
+              ? error.message
+              : "Daftar mata kuliah gagal dimuat."
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setLoadingCourses(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const activeDeck = decks.find((d) => d.id === activeDeckId) ?? decks[0];
   const activeCard = activeDeck?.kartu[cardIndex] ?? activeDeck?.kartu[0];
@@ -166,6 +192,10 @@ export default function FlashcardPage() {
       setApiError("Backend belum tersedia; set kartu tidak dapat disimpan.");
       return;
     }
+    if (!courses.some((course) => course.nama === deckMatkul)) {
+      setApiError("Pilih mata kuliah yang sudah ditambahkan ke akunmu.");
+      return;
+    }
 
     const validCards =
       createTab === "import"
@@ -215,6 +245,7 @@ export default function FlashcardPage() {
             <KoaButton
               variant="primary"
               onClick={() => setModalOpen(true)}
+              disabled={!apiAvailable || loadingCourses || courses.length === 0}
               className="h-11 rounded-xl px-5"
             >
               <Plus size={16} />
@@ -233,11 +264,6 @@ export default function FlashcardPage() {
               className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700"
             >
               <p>{apiError}</p>
-              {!apiAvailable && (
-                <p className="mt-1">
-                  Data contoh hanya untuk pratinjau dan tidak akan tersimpan.
-                </p>
-              )}
               <button
                 type="button"
                 onClick={() => {
@@ -251,9 +277,27 @@ export default function FlashcardPage() {
               </button>
             </div>
           )}
+          {coursesError && (
+            <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">
+              {coursesError}
+            </p>
+          )}
+          {!loadingCourses && !coursesError && courses.length === 0 && (
+            <p className="rounded-xl bg-koa-panel p-3 text-sm text-koa-muted">
+              Tambahkan mata kuliah dahulu di{" "}
+              <a href="/mata-kuliah" className="font-bold text-koa-green-dark underline">
+                menu Mata Kuliah
+              </a>
+              .
+            </p>
+          )}
 
           {/* 2-Column Layout (Set kartu kamu + Kartu Flashcard) */}
-          {decks.length === 0 ? (
+          {loadingApi ? (
+            <KoaCard className="p-8 text-center text-sm font-semibold text-koa-muted">
+              Memuat flashcard...
+            </KoaCard>
+          ) : decks.length === 0 ? (
             <KoaCard className="p-8 text-center text-sm font-semibold text-koa-muted">
               Belum ada set flashcard. Buat set pertama untuk mulai belajar.
             </KoaCard>
@@ -447,14 +491,33 @@ export default function FlashcardPage() {
                   onChange={(e) => setDeckJudul(e.target.value)}
                   required
                 />
-                <KoaInput
-                  label="Mata kuliah"
-                  placeholder="Contoh: Basis Data"
-                  value={deckMatkul}
-                  onChange={(e) => setDeckMatkul(e.target.value)}
-                  required
-                />
+                <div>
+                  <label className="mb-1.5 block text-[13px] font-bold text-koa-text">
+                    Mata kuliah
+                  </label>
+                  <select
+                    value={deckMatkul}
+                    onChange={(e) => setDeckMatkul(e.target.value)}
+                    required
+                    disabled={loadingCourses || courses.length === 0}
+                    className="h-11 w-full rounded-xl border border-koa-border bg-white px-3.5 text-[15px] text-koa-text outline-none focus:border-koa-green-focus disabled:opacity-60"
+                  >
+                    <option value="" disabled>
+                      {loadingCourses ? "Memuat mata kuliah..." : "Pilih mata kuliah"}
+                    </option>
+                    {courses.map((course) => (
+                      <option key={course.id} value={course.nama}>
+                        {course.nama}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
+              {courses.length === 0 && !loadingCourses && (
+                <p className="text-xs text-koa-muted">
+                  Tambahkan mata kuliah di menu Mata Kuliah sebelum membuat flashcard.
+                </p>
+              )}
 
               {/* Mode Tab: Input Manual vs Import Cepat Copy-Paste */}
               <div className="flex gap-2">

@@ -6,12 +6,15 @@ use App\Models\Flashcard;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
 class FlashcardController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
+        $courseNames = $request->user()->mataKuliah()->select('nama');
         $decks = Flashcard::where('user_id', $request->user()->id)
+            ->whereIn('mata_kuliah', $courseNames)
             ->orderByDesc('created_at')
             ->get()
             ->map(fn (Flashcard $deck) => $this->formatDeck($deck));
@@ -23,7 +26,12 @@ class FlashcardController extends Controller
     {
         $data = $request->validate([
             'judul' => ['required', 'string', 'max:180'],
-            'mata_kuliah' => ['required', 'string', 'max:120'],
+            'mata_kuliah' => [
+                'required',
+                'string',
+                'max:150',
+                Rule::exists('mata_kuliah', 'nama')->where('user_id', $request->user()->id),
+            ],
             'kartu' => ['required', 'array', 'min:1', 'max:200'],
             'kartu.*.depan' => ['required', 'string', 'max:1000'],
             'kartu.*.belakang' => ['required', 'string', 'max:2000'],
