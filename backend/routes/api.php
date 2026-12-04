@@ -6,6 +6,8 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\FlashcardController;
 use App\Http\Controllers\KuisController;
 use App\Http\Controllers\LogBelajarController;
+use App\Http\Controllers\MataKuliahController;
+use App\Http\Controllers\MateriController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\StreakController;
 use App\Http\Controllers\TugasController;
@@ -49,6 +51,17 @@ Route::middleware('auth:sanctum')->group(function () {
     // Pomodoro & Log Belajar
     Route::get('/log-belajar', [LogBelajarController::class, 'index']);
     Route::post('/log-belajar', [LogBelajarController::class, 'store']);
+
+    Route::get('/mata-kuliah', [MataKuliahController::class, 'index']);
+    Route::post('/mata-kuliah', [MataKuliahController::class, 'store']);
+    Route::delete('/mata-kuliah/{id}', [MataKuliahController::class, 'destroy']);
+
+    Route::get('/materi', [MateriController::class, 'index']);
+    Route::post('/materi', [MateriController::class, 'store']);
+    Route::patch('/materi/{id}', [MateriController::class, 'update']);
+    Route::patch('/materi/{id}/bookmark', [MateriController::class, 'toggleBookmark']);
+    Route::get('/materi/{id}/file', [MateriController::class, 'download'])->name('api.materi.file');
+    Route::delete('/materi/{id}', [MateriController::class, 'destroy']);
 
     Route::middleware(EnsureUserIsAdmin::class)->prefix('admin')->group(function () {
         Route::get('/users', [AdminController::class, 'index']);
