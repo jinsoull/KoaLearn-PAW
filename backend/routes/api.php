@@ -3,6 +3,7 @@
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\FlashcardController;
 use App\Http\Controllers\KuisController;
+use App\Http\Controllers\StreakController;
 use Illuminate\Support\Facades\Route;
 
 Route::post('/register', [AuthController::class, 'register']);
@@ -24,4 +25,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/flashcard', [FlashcardController::class, 'store']);
     Route::patch('/flashcard/{id}/status', [FlashcardController::class, 'updateStatus']);
     Route::delete('/flashcard/{id}', [FlashcardController::class, 'destroy']);
+
+    // Fitur 10: Streak Belajar (query data)
+    Route::get('/streak', [StreakController::class, 'index']);
 });
