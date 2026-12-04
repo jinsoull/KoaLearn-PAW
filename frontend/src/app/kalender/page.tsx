@@ -1,12 +1,13 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Plus } from "lucide-react";
 import { KoaAppShell } from "@/components/layout/KoaAppShell";
 import { KoaCard } from "@/components/ui/KoaCard";
 import { KoaButton } from "@/components/ui/KoaButton";
 import { KoaInput } from "@/components/ui/KoaInput";
 import { KoaModal } from "@/components/ui/KoaModal";
+import { createTugas, listTugas } from "@/lib/tugasApi";
 
 interface CalendarEvent {
   id: number;
@@ -14,27 +15,6 @@ interface CalendarEvent {
   tanggal: string; // YYYY-MM-DD
   kategori: "Tugas" | "UTS" | "UAS";
 }
-
-const INITIAL_EVENTS: CalendarEvent[] = [
-  {
-    id: 1,
-    judul: "Laporan praktikum PAW",
-    tanggal: "2026-11-29",
-    kategori: "Tugas",
-  },
-  {
-    id: 2,
-    judul: "UTS Basis Data Lanjut",
-    tanggal: "2026-11-19",
-    kategori: "UTS",
-  },
-  {
-    id: 3,
-    judul: "UAS Pemrograman Web",
-    tanggal: "2026-11-12",
-    kategori: "UAS",
-  },
-];
 
 const BULAN_ID = [
   "Januari",
@@ -66,7 +46,13 @@ export default function KalenderPage() {
   const [year, setYear] = useState(2026);
   const [month, setMonth] = useState(10); // November (0-indexed)
   const [selectedDay, setSelectedDay] = useState(19);
-  const [events, setEvents] = useState<CalendarEvent[]>(INITIAL_EVENTS);
+  const [events, setEvents] = useState<CalendarEvent[]>([]);
+
+  useEffect(() => {
+    listTugas()
+      .then((data) => setEvents(data))
+      .catch(() => {});
+  }, []);
 
   // Modal Tambah Tugas / Ujian (dengan date picker)
   const [modalOpen, setModalOpen] = useState(false);
@@ -114,20 +100,21 @@ export default function KalenderPage() {
     return events.some((e) => e.tanggal === key);
   }
 
-  function handleTambahEvent(e: React.FormEvent) {
+  async function handleTambahEvent(e: React.FormEvent) {
     e.preventDefault();
     if (!judulBaru.trim() || !tanggalBaru) return;
-    setEvents((prev) => [
-      {
-        id: Date.now(),
+    try {
+      const baru = await createTugas({
         judul: judulBaru.trim(),
         tanggal: tanggalBaru,
         kategori: kategoriBaru,
-      },
-      ...prev,
-    ]);
-    setJudulBaru("");
-    setModalOpen(false);
+      });
+      setEvents((prev) => [baru, ...prev]);
+      setJudulBaru("");
+      setModalOpen(false);
+    } catch (err) {
+      window.alert((err as Error).message);
+    }
   }
 
   const selectedDateHeading = new Date(
