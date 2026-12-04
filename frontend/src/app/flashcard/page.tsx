@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Check, Plus, RotateCw } from "lucide-react";
 import { KoaAppShell } from "@/components/layout/KoaAppShell";
 import { KoaCard } from "@/components/ui/KoaCard";
@@ -12,6 +12,11 @@ import {
   INITIAL_FLASHCARD_DECKS,
   type FlashcardDeck,
 } from "@/lib/studyData";
+import {
+  createFlashcardDeckApi,
+  fetchFlashcardDecks,
+  updateFlashcardStatusApi,
+} from "@/lib/studyApi";
 
 export default function FlashcardPage() {
   const [decks, setDecks] = useState<FlashcardDeck[]>(INITIAL_FLASHCARD_DECKS);
@@ -21,13 +26,31 @@ export default function FlashcardPage() {
   const [cardIndex, setCardIndex] = useState(0);
   const [flipped, setFlipped] = useState(false);
   const [sessionDone, setSessionDone] = useState(false);
+  const [savingDeck, setSavingDeck] = useState(false);
 
-  // Modal Buat Set Kartu
+  // Modal Buat Set Kartu (mendukung banyak kartu)
   const [modalOpen, setModalOpen] = useState(false);
   const [deckJudul, setDeckJudul] = useState("");
   const [deckMatkul, setDeckMatkul] = useState("Basis Data");
-  const [kartuDepan, setKartuDepan] = useState("");
-  const [kartuBelakang, setKartuBelakang] = useState("");
+  const [draftCards, setDraftCards] = useState<
+    { depan: string; belakang: string }[]
+  >([{ depan: "", belakang: "" }]);
+
+  useEffect(() => {
+    let active = true;
+    fetchFlashcardDecks()
+      .then((res) => {
+        if (!active || res.decks.length === 0) return;
+        setDecks(res.decks);
+        setActiveDeckId(res.decks[0].id);
+      })
+      .catch(() => {
+        // Fallback ke data lokal jika backend belum dinyalakan
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const activeDeck = decks.find((d) => d.id === activeDeckId) ?? decks[0];
   const activeCard = activeDeck.kartu[cardIndex] ?? activeDeck.kartu[0];
@@ -39,7 +62,8 @@ export default function FlashcardPage() {
     setSessionDone(false);
   }
 
-  function markCard(hafal: boolean) {
+  async function markCard(hafal: boolean) {
+    const currentCard = activeCard;
     setDecks((prev) =>
       prev.map((d) => {
         if (d.id !== activeDeck.id) return d;
@@ -52,6 +76,12 @@ export default function FlashcardPage() {
       })
     );
 
+    if (currentCard) {
+      updateFlashcardStatusApi(activeDeck.id, currentCard.id, hafal).catch(
+        () => {}
+      );
+    }
+
     setFlipped(false);
     if (cardIndex + 1 >= activeDeck.kartu.length) {
       setSessionDone(true);
@@ -60,33 +90,34 @@ export default function FlashcardPage() {
     }
   }
 
-  function handleCreateDeck(e: React.FormEvent) {
+  async function handleCreateDeck(e: React.FormEvent) {
     e.preventDefault();
-    if (!deckJudul.trim() || !kartuDepan.trim() || !kartuBelakang.trim()) return;
+    const validCards = draftCards.filter(
+      (c) => c.depan.trim() && c.belakang.trim()
+    );
+    if (!deckJudul.trim() || validCards.length === 0) return;
 
-    const newDeck: FlashcardDeck = {
-      id: Date.now(),
-      judul: deckJudul.trim(),
-      mataKuliah: deckMatkul.trim() || "Umum",
-      kartu: [
-        {
-          id: Date.now() + 1,
-          depan: kartuDepan.trim(),
-          belakang: kartuBelakang.trim(),
-          hafal: false,
-        },
-      ],
-    };
-
-    setDecks((prev) => [newDeck, ...prev]);
-    setActiveDeckId(newDeck.id);
-    setCardIndex(0);
-    setFlipped(false);
-    setSessionDone(false);
-    setDeckJudul("");
-    setKartuDepan("");
-    setKartuBelakang("");
-    setModalOpen(false);
+    setSavingDeck(true);
+    try {
+      const res = await createFlashcardDeckApi({
+        judul: deckJudul.trim(),
+        mata_kuliah: deckMatkul.trim() || "Umum",
+        kartu: validCards.map((c) => ({
+          depan: c.depan.trim(),
+          belakang: c.belakang.trim(),
+        })),
+      });
+      setDecks((prev) => [res.deck, ...prev]);
+      setActiveDeckId(res.deck.id);
+      setCardIndex(0);
+      setFlipped(false);
+      setSessionDone(false);
+      setDeckJudul("");
+      setDraftCards([{ depan: "", belakang: "" }]);
+      setModalOpen(false);
+    } finally {
+      setSavingDeck(false);
+    }
   }
 
   return (
@@ -269,21 +300,73 @@ export default function FlashcardPage() {
                 />
               </div>
 
-              <KoaInput
-                label="Sisi depan (Pertanyaan / Istilah)"
-                placeholder="Apa fungsi PRIMARY KEY?"
-                value={kartuDepan}
-                onChange={(e) => setKartuDepan(e.target.value)}
-                required
-              />
+              <div className="max-h-[42vh] space-y-3 overflow-y-auto pr-1">
+                {draftCards.map((card, idx) => (
+                  <div
+                    key={idx}
+                    className="space-y-2.5 rounded-2xl border border-koa-border bg-koa-canvas/60 p-3.5"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="font-display text-xs font-semibold text-koa-green-dark">
+                        Kartu {idx + 1}
+                      </span>
+                      {draftCards.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setDraftCards((prev) =>
+                              prev.filter((_, i) => i !== idx)
+                            )
+                          }
+                          className="text-xs font-bold text-koa-error-text hover:underline cursor-pointer"
+                        >
+                          Hapus
+                        </button>
+                      )}
+                    </div>
+                    <KoaInput
+                      label="Sisi depan (Pertanyaan / Istilah)"
+                      placeholder="Apa fungsi PRIMARY KEY?"
+                      value={card.depan}
+                      onChange={(e) =>
+                        setDraftCards((prev) =>
+                          prev.map((c, i) =>
+                            i === idx ? { ...c, depan: e.target.value } : c
+                          )
+                        )
+                      }
+                      required
+                    />
+                    <KoaInput
+                      label="Sisi belakang (Jawaban / Penjelasan)"
+                      placeholder="Mengidentifikasi setiap baris data secara unik..."
+                      value={card.belakang}
+                      onChange={(e) =>
+                        setDraftCards((prev) =>
+                          prev.map((c, i) =>
+                            i === idx ? { ...c, belakang: e.target.value } : c
+                          )
+                        )
+                      }
+                      required
+                    />
+                  </div>
+                ))}
+              </div>
 
-              <KoaInput
-                label="Sisi belakang (Jawaban / Penjelasan)"
-                placeholder="Mengidentifikasi setiap baris data secara unik..."
-                value={kartuBelakang}
-                onChange={(e) => setKartuBelakang(e.target.value)}
-                required
-              />
+              <button
+                type="button"
+                onClick={() =>
+                  setDraftCards((prev) => [
+                    ...prev,
+                    { depan: "", belakang: "" },
+                  ])
+                }
+                className="inline-flex items-center gap-1.5 rounded-full bg-koa-chip px-4 py-2 text-xs font-bold text-koa-green-dark transition-colors hover:bg-[#CBEED9] cursor-pointer"
+              >
+                <Plus size={14} />
+                <span>Tambah kartu berikutnya ({draftCards.length + 1})</span>
+              </button>
 
               <div className="flex justify-end gap-2 pt-2">
                 <KoaButton
@@ -293,7 +376,12 @@ export default function FlashcardPage() {
                 >
                   Batal
                 </KoaButton>
-                <KoaButton type="submit" variant="primary">
+                <KoaButton
+                  type="submit"
+                  variant="primary"
+                  isLoading={savingDeck}
+                  loadingText="Menyimpan..."
+                >
                   Simpan set kartu
                 </KoaButton>
               </div>
