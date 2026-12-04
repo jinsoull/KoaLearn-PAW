@@ -26,6 +26,11 @@ import {
   WeeklyStreakCard,
   type WeeklyDayItem,
 } from "@/components/dashboard/WeeklyStreakCard";
+import {
+  fetchDashboardSummary,
+  fetchProfile,
+  type DashboardSummary,
+} from "@/lib/profileApi";
 
 interface JadwalItem {
   id: number;
@@ -128,7 +133,13 @@ export default function DashboardPage() {
     DEFAULT_AVATAR_CONFIG
   );
 
+  const [summary, setSummary] = useState<DashboardSummary | null>(null);
+
   useEffect(() => {
+    // Kalau server mati, kartu ringkasan tetap menampilkan "—".
+    fetchDashboardSummary().then(setSummary).catch(() => setSummary(null));
+    fetchProfile().catch(() => {});
+
     setAvatarConfig(loadAvatarConfig());
     function sync() {
       setAvatarConfig(loadAvatarConfig());
@@ -289,7 +300,7 @@ export default function DashboardPage() {
               <Star size={14} />
             </span>
             <p className="mt-2.5 font-display text-[17px] font-semibold text-koa-text">
-              86 / 100
+              {summary?.skor_kuis != null ? `${summary.skor_kuis} / 100` : "—"}
             </p>
             <p className="text-[11px] font-semibold text-koa-muted">Skor kuis</p>
           </div>
@@ -300,7 +311,7 @@ export default function DashboardPage() {
               <FileText size={14} />
             </span>
             <p className="mt-2.5 font-display text-[17px] font-semibold text-koa-text">
-              24 file
+              {summary?.total_materi != null ? `${summary.total_materi} file` : "—"}
             </p>
             <p className="text-[11px] font-semibold text-koa-muted">
               Total materi
@@ -313,7 +324,9 @@ export default function DashboardPage() {
               <Layers size={14} />
             </span>
             <p className="mt-2.5 font-display text-[17px] font-semibold text-koa-text">
-              48 / 60
+              {summary?.kartu_hafal != null
+                ? `${summary.kartu_hafal} / ${summary.total_kartu}`
+                : "—"}
             </p>
             <p className="text-[11px] font-semibold text-koa-muted">
               Kartu hafal
@@ -326,7 +339,9 @@ export default function DashboardPage() {
               <Timer size={14} />
             </span>
             <p className="mt-2.5 font-display text-[17px] font-semibold text-koa-text">
-              12j 45m
+              {summary?.menit_pomodoro != null
+                ? `${Math.floor(summary.menit_pomodoro / 60)}j ${summary.menit_pomodoro % 60}m`
+                : "—"}
             </p>
             <p className="text-[11px] font-semibold text-koa-muted">Pomodoro</p>
           </div>

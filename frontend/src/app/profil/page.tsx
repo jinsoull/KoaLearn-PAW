@@ -15,7 +15,8 @@ import {
   type BorderId,
   type OutfitId,
 } from "@/components/ui/KoalaAvatar";
-import { logoutRequest } from "@/lib/api";
+import { logoutRequest, type ApiError } from "@/lib/api";
+import { fetchProfile, updateAccount, updateAvatar } from "@/lib/profileApi";
 
 const OUTFITS: { id: OutfitId; label: string; locked?: string }[] = [
   { id: "none", label: "Tanpa baju" },
@@ -48,7 +49,9 @@ export default function ProfilPage() {
   const [border, setBorder] = useState<BorderId>("none");
   const [anim, setAnim] = useState<AnimId>("diam");
   const [displayName, setDisplayName] = useState("");
-  const [savedNotice, setSavedNotice] = useState(false);
+  const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [account, setAccount] = useState<{ name: string; email: string } | null>(null);
 
   useEffect(() => {
     const saved = loadAvatarConfig();
@@ -56,17 +59,74 @@ export default function ProfilPage() {
     setBorder(saved.border);
     setAnim(saved.anim);
     if (saved.displayName) setDisplayName(saved.displayName);
+
+    fetchProfile()
+      .then(({ user, config }) => {
+        setOutfit(config.outfit);
+        setBorder(config.border);
+        setAnim(config.anim);
+        setDisplayName(config.displayName ?? "");
+        setAccount({ name: user.name, email: user.email });
+      })
+      .catch((err: ApiError) => setNotice({ ok: false, text: err.message }));
   }, []);
 
+  // Ambil pesan validasi pertama dari Laravel kalau ada.
+  function errorText(err: unknown) {
+    const e = err as ApiError;
+    return Object.values(e.errors ?? {})[0]?.[0] ?? e.message;
+  }
+
+  async function persistAvatar(
+    config: Parameters<typeof saveAvatarConfig>[0],
+    successText: string
+  ) {
+    setSaving(true);
+    setNotice(null);
+    try {
+      await updateAvatar(config);
+      setNotice({ ok: true, text: successText });
+    } catch (err) {
+      setNotice({ ok: false, text: errorText(err) });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleSaveAccount(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const formElement = e.currentTarget;
+    const form = new FormData(formElement);
+    const password = String(form.get("password") ?? "");
+    setSaving(true);
+    setNotice(null);
+    try {
+      const user = await updateAccount({
+        name: String(form.get("name")),
+        email: String(form.get("email")),
+        ...(password
+          ? {
+              current_password: String(form.get("current_password")),
+              password,
+              password_confirmation: String(form.get("password_confirmation")),
+            }
+          : {}),
+      });
+      setAccount({ name: user.name, email: user.email });
+      formElement.reset();
+      setNotice({ ok: true, text: "Data akun tersimpan!" });
+    } catch (err) {
+      setNotice({ ok: false, text: errorText(err) });
+    } finally {
+      setSaving(false);
+    }
+  }
+
   function handleSaveAvatar() {
-    saveAvatarConfig({
-      outfit,
-      border,
-      anim,
-      displayName: displayName.trim(),
-    });
-    setSavedNotice(true);
-    setTimeout(() => setSavedNotice(false), 2500);
+    persistAvatar(
+      { outfit, border, anim, displayName: displayName.trim() },
+      "Perubahan avatar & profil tersimpan!"
+    );
   }
 
   function handleResetAvatar() {
@@ -74,7 +134,7 @@ export default function ProfilPage() {
     setBorder(DEFAULT_AVATAR_CONFIG.border);
     setAnim(DEFAULT_AVATAR_CONFIG.anim);
     setDisplayName("");
-    saveAvatarConfig(DEFAULT_AVATAR_CONFIG);
+    persistAvatar(DEFAULT_AVATAR_CONFIG, "Avatar dikembalikan ke awal.");
   }
 
   async function handleLogout() {
@@ -85,7 +145,8 @@ export default function ProfilPage() {
   return (
     <KoaAppShell>
       {(user) => {
-        const currentName = displayName || user.name || "Koalaner";
+        const accountName = account?.name ?? user.name;
+        const currentName = displayName || accountName || "Koalaner";
 
         return (
           <div className="mx-auto max-w-[1140px] space-y-6">
@@ -148,9 +209,14 @@ export default function ProfilPage() {
                   />
                 </div>
 
-                {savedNotice && (
-                  <p className="mt-2 text-xs font-bold text-koa-green">
-                    Perubahan avatar &amp; profil tersimpan!
+                {notice && (
+                  <p
+                    role="status"
+                    className={`mt-2 text-xs font-bold ${
+                      notice.ok ? "text-koa-green" : "text-koa-error-text"
+                    }`}
+                  >
+                    {notice.text}
                   </p>
                 )}
 
@@ -158,6 +224,7 @@ export default function ProfilPage() {
                   <KoaButton
                     variant="primary"
                     onClick={handleSaveAvatar}
+                    disabled={saving}
                     className="h-10 rounded-xl px-5 text-sm"
                   >
                     Simpan
@@ -311,29 +378,42 @@ export default function ProfilPage() {
                       Kelola informasi dasar akun KoaLearn kamu.
                     </p>
                     <form
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        setSavedNotice(true);
-                        setTimeout(() => setSavedNotice(false), 2500);
-                      }}
+                      key={account ? `${account.name}|${account.email}` : "lokal"}
+                      onSubmit={handleSaveAccount}
                       className="mt-5 space-y-4"
                     >
                       <KoaInput
                         label="Nama lengkap"
-                        defaultValue={user.name}
+                        name="name"
+                        required
+                        defaultValue={accountName}
                       />
                       <KoaInput
                         label="Email"
+                        name="email"
                         type="email"
-                        defaultValue={user.email}
+                        required
+                        defaultValue={account?.email ?? user.email}
                       />
                       <KoaInput
                         label="Password baru (opsional)"
+                        name="password"
                         type="password"
+                        minLength={8}
                         placeholder="Kosongkan jika tidak ingin mengubah"
                       />
+                      <KoaInput
+                        label="Ulangi password baru"
+                        name="password_confirmation"
+                        type="password"
+                      />
+                      <KoaInput
+                        label="Password lama (wajib jika ganti password)"
+                        name="current_password"
+                        type="password"
+                      />
                       <div className="flex justify-end">
-                        <KoaButton type="submit" variant="primary">
+                        <KoaButton type="submit" variant="primary" disabled={saving}>
                           Simpan perubahan
                         </KoaButton>
                       </div>
