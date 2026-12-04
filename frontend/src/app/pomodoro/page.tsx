@@ -8,9 +8,14 @@ import { KoaButton } from "@/components/ui/KoaButton";
 import { KoaInput } from "@/components/ui/KoaInput";
 import { KoaModal } from "@/components/ui/KoaModal";
 import {
-  createLogBelajar,
+  cancelPomodoroSession,
+  completePomodoroSession,
   formatWaktu,
+  getActivePomodoroSession,
   listLogBelajar,
+  pausePomodoroSession,
+  resumePomodoroSession,
+  startPomodoroSession,
 } from "@/lib/logBelajarApi";
 
 type PomodoroMode = "fokus" | "pendek" | "panjang";
@@ -35,7 +40,16 @@ export default function PomodoroPage() {
   const [matkul, setMatkul] = useState("");
   const [targetFokus, setTargetFokus] = useState("Review Bab 4 Normalisasi");
   const [logs, setLogs] = useState<StudyLog[]>([]);
-  const [selesaiFokus, setSelesaiFokus] = useState(0);
+  const [activeSession, setActiveSession] = useState<{
+    id: number;
+    mata_kuliah: string | null;
+    durasi_menit: number;
+    elapsed_seconds: number;
+    status: "running" | "paused" | "completed" | "cancelled";
+  } | null>(null);
+  const [timerBusy, setTimerBusy] = useState(false);
+  const [timerError, setTimerError] = useState("");
+  const [logsError, setLogsError] = useState("");
 
   // Modal Atur Durasi
   const [durasiModalOpen, setDurasiModalOpen] = useState(false);
@@ -45,76 +59,217 @@ export default function PomodoroPage() {
 
   // Muat riwayat sesi dari API
   useEffect(() => {
+    let active = true;
     listLogBelajar()
-      .then((data) =>
-        setLogs(
-          data.map((d) => ({
+      .then((data) => {
+        if (active) {
+          setLogs(data.map((d) => ({
             id: d.id,
             mataKuliah: d.mata_kuliah || "Tanpa mata kuliah",
             waktu: formatWaktu(d.waktu_selesai),
             durasiMenit: d.durasi_menit,
-          }))
-        )
-      )
-      .catch(() => {});
-  }, []);
+          })));
+        }
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          setLogsError(error instanceof Error ? error.message : "Riwayat sesi gagal dimuat.");
+        }
+      });
 
-  // Simpan satu sesi fokus ke API setiap kali timer fokus selesai
-  useEffect(() => {
-    if (selesaiFokus === 0) return;
-    createLogBelajar({
-      mata_kuliah: matkul.trim() || null,
-      durasi_menit: durations.fokus,
-    })
-      .then((d) =>
-        setLogs((l) => [
-          {
-            id: d.id,
-            mataKuliah: d.mata_kuliah || "Tanpa mata kuliah",
-            waktu: formatWaktu(d.waktu_selesai),
-            durasiMenit: d.durasi_menit,
-          },
-          ...l,
-        ])
-      )
-      .catch(() => {});
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selesaiFokus]);
+    getActivePomodoroSession()
+      .then(({ session }) => {
+        if (!active || !session) return;
+        setActiveSession(session);
+        setMatkul(session.mata_kuliah ?? "");
+        setMode("fokus");
+        setDurations((current) => ({ ...current, fokus: session.durasi_menit }));
+        setDraftFokus(String(session.durasi_menit));
+        setSecondsLeft(
+          Math.max(0, session.durasi_menit * 60 - session.elapsed_seconds)
+        );
+        setRunning(session.status === "running");
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          setTimerError(
+            error instanceof Error ? error.message : "Sesi Pomodoro gagal dimuat."
+          );
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (!running) return;
     const timer = window.setInterval(() => {
-      setSecondsLeft((prev) => {
-        if (prev <= 1) {
-          setRunning(false);
-          if (mode === "fokus") {
-            setSelesaiFokus((n) => n + 1);
-          }
-          return durations[mode] * 60;
-        }
-        return prev - 1;
-      });
+      setSecondsLeft((previous) => Math.max(0, previous - 1));
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [running, mode, durations]);
+  }, [running]);
 
-  function switchMode(next: PomodoroMode) {
+  useEffect(() => {
+    if (!running || secondsLeft > 0) return;
+
+    // The timer reaching zero is the state transition that stops its interval.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setRunning(false);
+    if (mode !== "fokus") {
+      setSecondsLeft(durations[mode] * 60);
+      return;
+    }
+
+    if (!activeSession) {
+      setTimerError("Sesi fokus tidak ditemukan di server. Mulai sesi baru.");
+      return;
+    }
+
+    setTimerBusy(true);
+    completePomodoroSession(activeSession.id)
+      .then(({ log }) => {
+        setLogs((current) => [
+          {
+            id: log.id,
+            mataKuliah: log.mata_kuliah || "Tanpa mata kuliah",
+            waktu: formatWaktu(log.waktu_selesai),
+            durasiMenit: log.durasi_menit,
+          },
+          ...current.filter((item) => item.id !== log.id),
+        ]);
+        setActiveSession(null);
+        setSecondsLeft(durations.fokus * 60);
+      })
+      .catch((error: unknown) => {
+        setTimerError(
+          error instanceof Error ? error.message : "Sesi Pomodoro gagal disimpan."
+        );
+      })
+      .finally(() => setTimerBusy(false));
+  }, [activeSession, durations, mode, running, secondsLeft]);
+
+  async function handleToggleRunning() {
+    if (timerBusy) return;
+    setTimerError("");
+
+    if (mode !== "fokus") {
+      setRunning((current) => !current);
+      return;
+    }
+
+    setTimerBusy(true);
+    try {
+      if (activeSession && secondsLeft === 0) {
+        const { log } = await completePomodoroSession(activeSession.id);
+        setLogs((current) => [
+          {
+            id: log.id,
+            mataKuliah: log.mata_kuliah || "Tanpa mata kuliah",
+            waktu: formatWaktu(log.waktu_selesai),
+            durasiMenit: log.durasi_menit,
+          },
+          ...current.filter((item) => item.id !== log.id),
+        ]);
+        setActiveSession(null);
+        setSecondsLeft(durations.fokus * 60);
+      } else if (activeSession && running) {
+        const { session } = await pausePomodoroSession(activeSession.id);
+        setActiveSession(session);
+        setSecondsLeft(
+          Math.max(0, session.durasi_menit * 60 - session.elapsed_seconds)
+        );
+        setRunning(false);
+      } else if (activeSession) {
+        const { session } = await resumePomodoroSession(activeSession.id);
+        setActiveSession(session);
+        setSecondsLeft(
+          Math.max(0, session.durasi_menit * 60 - session.elapsed_seconds)
+        );
+        setRunning(true);
+      } else {
+        const { session } = await startPomodoroSession({
+          mata_kuliah: matkul.trim() || null,
+          durasi_menit: durations.fokus,
+        });
+        setActiveSession(session);
+        setRunning(true);
+      }
+    } catch (error) {
+      setTimerError(
+        error instanceof Error ? error.message : "Timer Pomodoro gagal diperbarui."
+      );
+    } finally {
+      setTimerBusy(false);
+    }
+  }
+
+  async function switchMode(next: PomodoroMode) {
+    if (next === mode || timerBusy) return;
+    setTimerError("");
+    if (activeSession) {
+      setTimerBusy(true);
+      try {
+        await cancelPomodoroSession(activeSession.id);
+      } catch (error) {
+        setTimerError(
+          error instanceof Error ? error.message : "Sesi aktif gagal dibatalkan."
+        );
+        setTimerBusy(false);
+        return;
+      }
+      setTimerBusy(false);
+      setActiveSession(null);
+    }
     setRunning(false);
     setMode(next);
     setSecondsLeft(durations[next] * 60);
   }
 
-  function handleReset() {
+  async function handleReset() {
+    if (timerBusy) return;
+    setTimerError("");
+    if (activeSession) {
+      setTimerBusy(true);
+      try {
+        await cancelPomodoroSession(activeSession.id);
+      } catch (error) {
+        setTimerError(
+          error instanceof Error ? error.message : "Sesi aktif gagal dibatalkan."
+        );
+        setTimerBusy(false);
+        return;
+      }
+      setTimerBusy(false);
+      setActiveSession(null);
+    }
     setRunning(false);
     setSecondsLeft(durations[mode] * 60);
   }
 
-  function handleSaveDurasi(e: React.FormEvent) {
+  async function handleSaveDurasi(e: React.FormEvent) {
     e.preventDefault();
-    const f = Math.max(1, Math.min(90, Number(draftFokus) || 25));
-    const s = Math.max(1, Math.min(30, Number(draftPendek) || 5));
-    const l = Math.max(1, Math.min(45, Number(draftPanjang) || 15));
+    if (timerBusy) return;
+    setTimerError("");
+    const f = Math.max(1, Math.min(90, Number.parseInt(draftFokus, 10) || 25));
+    const s = Math.max(1, Math.min(30, Number.parseInt(draftPendek, 10) || 5));
+    const l = Math.max(1, Math.min(45, Number.parseInt(draftPanjang, 10) || 15));
     const nextDurations = { fokus: f, pendek: s, panjang: l };
+    if (activeSession) {
+      setTimerBusy(true);
+      try {
+        await cancelPomodoroSession(activeSession.id);
+      } catch (error) {
+        setTimerError(
+          error instanceof Error ? error.message : "Sesi aktif gagal dibatalkan."
+        );
+        setTimerBusy(false);
+        return;
+      }
+      setTimerBusy(false);
+      setActiveSession(null);
+    }
     setDurations(nextDurations);
     setRunning(false);
     setSecondsLeft(nextDurations[mode] * 60);
@@ -157,7 +312,8 @@ export default function PomodoroPage() {
                   <button
                     key={tab.key}
                     type="button"
-                    onClick={() => switchMode(tab.key)}
+                    disabled={timerBusy}
+                    onClick={() => void switchMode(tab.key)}
                     className={`rounded-full px-4 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
                       mode === tab.key
                         ? "bg-koa-green text-white"
@@ -240,26 +396,44 @@ export default function PomodoroPage() {
               <div className="flex flex-wrap items-center justify-center gap-2.5">
                 <KoaButton
                   variant="primary"
-                  onClick={() => setRunning((r) => !r)}
+                  disabled={timerBusy}
+                  onClick={() => void handleToggleRunning()}
                   className="h-11 rounded-xl px-6"
                 >
-                  {running ? "Jeda fokus" : "Mulai fokus"}
+                  {timerBusy
+                    ? "Menyimpan..."
+                    : secondsLeft === 0 && activeSession
+                      ? "Simpan sesi fokus"
+                      : running
+                        ? "Jeda fokus"
+                        : activeSession
+                          ? "Lanjutkan fokus"
+                          : mode === "fokus"
+                            ? "Mulai fokus"
+                            : "Mulai istirahat"}
                 </KoaButton>
                 <KoaButton
                   variant="outline"
-                  onClick={handleReset}
+                  disabled={timerBusy}
+                  onClick={() => void handleReset()}
                   className="h-11 rounded-xl px-5"
                 >
                   Reset
                 </KoaButton>
                 <button
                   type="button"
+                  disabled={timerBusy}
                   onClick={() => setDurasiModalOpen(true)}
                   className="h-11 rounded-full bg-[#FDF0D5] px-5 text-xs font-bold text-[#6F4817] transition-colors hover:bg-[#F9E3B8] cursor-pointer"
                 >
                   Atur durasi
                 </button>
               </div>
+              {timerError && (
+                <p role="alert" className="mt-4 text-center text-sm font-semibold text-koa-error-text">
+                  {timerError}
+                </p>
+              )}
             </KoaCard>
 
             {/* Right: Riwayat Sesi Belajar */}
@@ -274,6 +448,11 @@ export default function PomodoroPage() {
               </div>
 
               <div className="space-y-4">
+                {logsError && (
+                  <p role="alert" className="text-sm font-semibold text-koa-error-text">
+                    {logsError}
+                  </p>
+                )}
                 {logs.map((log) => (
                   <div
                     key={log.id}

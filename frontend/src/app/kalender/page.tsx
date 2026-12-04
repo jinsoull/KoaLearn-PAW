@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { Plus } from "lucide-react";
 import { KoaAppShell } from "@/components/layout/KoaAppShell";
 import { KoaCard } from "@/components/ui/KoaCard";
@@ -37,27 +37,57 @@ function pad2(n: number) {
   return String(n).padStart(2, "0");
 }
 
+function dateInputValue(date: Date) {
+  return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
+}
+
 function formatDateID(iso: string) {
   const [y, m, d] = iso.split("-").map(Number);
   return `${pad2(d)} ${BULAN_ID[m - 1].slice(0, 3)} ${y}`;
 }
 
 export default function KalenderPage() {
-  const [year, setYear] = useState(2026);
-  const [month, setMonth] = useState(10); // November (0-indexed)
-  const [selectedDay, setSelectedDay] = useState(19);
+  const [year, setYear] = useState(2000);
+  const [month, setMonth] = useState(0);
+  const [selectedDay, setSelectedDay] = useState(1);
+  const [today, setToday] = useState<string | null>(null);
   const [events, setEvents] = useState<CalendarEvent[]>([]);
+  const [eventsLoading, setEventsLoading] = useState(true);
+  const [eventsError, setEventsError] = useState("");
+  const [saveError, setSaveError] = useState("");
 
   useEffect(() => {
-    listTugas()
-      .then((data) => setEvents(data))
-      .catch(() => {});
+    const now = new Date();
+    // Resolve the browser-local date after hydration to keep server markup stable.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setYear(now.getFullYear());
+    setMonth(now.getMonth());
+    setSelectedDay(now.getDate());
+    setToday(dateInputValue(now));
   }, []);
+
+  const loadEvents = useCallback(() => {
+    void listTugas()
+      .then((data) => {
+        setEvents(data);
+        setEventsError("");
+      })
+      .catch((error: unknown) => {
+        setEventsError(
+          error instanceof Error ? error.message : "Gagal memuat agenda."
+        );
+      })
+      .finally(() => setEventsLoading(false));
+  }, []);
+
+  useEffect(() => {
+    void loadEvents();
+  }, [loadEvents]);
 
   // Modal Tambah Tugas / Ujian (dengan date picker)
   const [modalOpen, setModalOpen] = useState(false);
   const [judulBaru, setJudulBaru] = useState("");
-  const [tanggalBaru, setTanggalBaru] = useState("2026-11-29");
+  const [tanggalBaru, setTanggalBaru] = useState("");
   const [kategoriBaru, setKategoriBaru] =
     useState<CalendarEvent["kategori"]>("Tugas");
 
@@ -90,9 +120,11 @@ export default function KalenderPage() {
   }
 
   function goToday() {
-    setYear(2026);
-    setMonth(10);
-    setSelectedDay(28);
+    const now = new Date();
+    setYear(now.getFullYear());
+    setMonth(now.getMonth());
+    setSelectedDay(now.getDate());
+    setToday(dateInputValue(now));
   }
 
   function hasEventOn(day: number) {
@@ -110,10 +142,13 @@ export default function KalenderPage() {
         kategori: kategoriBaru,
       });
       setEvents((prev) => [baru, ...prev]);
+      setSaveError("");
       setJudulBaru("");
       setModalOpen(false);
     } catch (err) {
-      window.alert((err as Error).message);
+      setSaveError(
+        err instanceof Error ? err.message : "Gagal menyimpan agenda."
+      );
     }
   }
 
@@ -126,6 +161,18 @@ export default function KalenderPage() {
     day: "numeric",
     month: "long",
   });
+
+  if (!today) {
+    return (
+      <KoaAppShell cornerKoala="calm">
+        {() => (
+          <p className="py-12 text-center text-sm font-semibold text-koa-muted">
+            Memuat kalender...
+          </p>
+        )}
+      </KoaAppShell>
+    );
+  }
 
   return (
     <KoaAppShell cornerKoala="calm">
@@ -182,7 +229,13 @@ export default function KalenderPage() {
                   if (day === null) {
                     return <div key={`empty-${idx}`} className="h-12 sm:h-16" />;
                   }
-                  const isToday = year === 2026 && month === 10 && day === 28;
+                  const [todayYear, todayMonth, todayDay] = today
+                    .split("-")
+                    .map(Number);
+                  const isToday =
+                    year === todayYear &&
+                    month + 1 === todayMonth &&
+                    day === todayDay;
                   const isSelected = day === selectedDay;
                   const hasDot = hasEventOn(day);
 
@@ -220,7 +273,35 @@ export default function KalenderPage() {
               </h2>
 
               <div className="mt-4 space-y-2.5">
-                {events.map((ev) => {
+                {eventsError && (
+                  <div
+                    role="alert"
+                    className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700"
+                  >
+                    <p>{eventsError}</p>
+                    <button
+                      type="button"
+                    onClick={() => {
+                      setEventsLoading(true);
+                      setEventsError("");
+                      loadEvents();
+                    }}
+                      className="mt-2 font-bold underline"
+                    >
+                      Coba lagi
+                    </button>
+                  </div>
+                )}
+                {eventsLoading && (
+                  <p className="text-sm text-koa-muted">Memuat agenda...</p>
+                )}
+                {events
+                  .filter(
+                    (event) =>
+                      event.tanggal ===
+                      `${year}-${pad2(month + 1)}-${pad2(selectedDay)}`
+                  )
+                  .map((ev) => {
                   const pillStyle =
                     ev.kategori === "Tugas"
                       ? "bg-[#DCF3E6] text-koa-green-dark"
@@ -248,7 +329,12 @@ export default function KalenderPage() {
                       </span>
                     </div>
                   );
-                })}
+                  })}
+                {!eventsLoading && !eventsError && events.length === 0 && (
+                  <p className="text-sm text-koa-muted">
+                    Belum ada agenda tersimpan.
+                  </p>
+                )}
               </div>
 
               <KoaButton
@@ -258,6 +344,7 @@ export default function KalenderPage() {
                   setTanggalBaru(
                     `${year}-${pad2(month + 1)}-${pad2(selectedDay)}`
                   );
+                  setSaveError("");
                   setModalOpen(true);
                 }}
                 className="mt-4 h-11 rounded-xl"
@@ -273,9 +360,20 @@ export default function KalenderPage() {
             open={modalOpen}
             title="Tambah tugas / ujian"
             subtitle="Pilih tanggal deadline lewat kalender supaya bebas typo."
-            onClose={() => setModalOpen(false)}
+            onClose={() => {
+              setSaveError("");
+              setModalOpen(false);
+            }}
           >
             <form onSubmit={handleTambahEvent} className="space-y-4">
+              {saveError && (
+                <p
+                  role="alert"
+                  className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700"
+                >
+                  {saveError}
+                </p>
+              )}
               <KoaInput
                 label="Judul tugas atau ujian"
                 placeholder="Contoh: Presentasi Project Akhir PAW"

@@ -31,7 +31,7 @@ class KuisFlashcardStreakTest extends TestCase
                 [
                     'pertanyaan' => 'Syarat 1NF?',
                     'opsi' => [
-                        ['kode' => 'A', 'teks' => 'Nilai atomik'],
+                        ['kode' => 'A', 'teks' => 'Nilai atomik', 'kunci' => 'A'],
                         ['kode' => 'B', 'teks' => 'Ada multivalue'],
                     ],
                     'kunci' => 'A',
@@ -48,7 +48,13 @@ class KuisFlashcardStreakTest extends TestCase
         ]);
 
         $createRes->assertStatus(201);
+        $createRes->assertJsonMissingPath('kuis.soal.0.kunci');
+        $createRes->assertJsonMissingPath('kuis.soal.0.opsi.0.kunci');
         $kuisId = $createRes->json('kuis.id');
+
+        $this->getJson('/api/kuis')
+            ->assertOk()
+            ->assertJsonMissingPath('kuis.0.soal.0.kunci');
 
         // Submit 1 benar dan 1 salah -> skor harus 50
         $submitRes = $this->postJson("/api/kuis/{$kuisId}/submit", [
@@ -61,13 +67,59 @@ class KuisFlashcardStreakTest extends TestCase
         $submitRes->assertStatus(201)
             ->assertJsonPath('skor', 50)
             ->assertJsonPath('benar', 1)
-            ->assertJsonPath('salah', 1);
+            ->assertJsonPath('salah', 1)
+            ->assertJsonPath('review.0.kunci', 'A')
+            ->assertJsonPath('review.0.benar', true);
 
         // Cek query Streak Belajar -> minimal 1 hari aktif
         $streakRes = $this->getJson('/api/streak');
         $streakRes->assertStatus(200)
             ->assertJsonPath('streak_aktif', 1)
+            ->assertJsonPath('menit_hari_ini', 0)
             ->assertJsonCount(7, 'minggu_ini');
+    }
+
+    public function test_empty_users_are_not_given_fake_quiz_history_or_flashcards(): void
+    {
+        $user = User::factory()->create();
+        Sanctum::actingAs($user);
+
+        $this->getJson('/api/kuis')
+            ->assertOk()
+            ->assertExactJson(['kuis' => [], 'riwayat' => []]);
+        $this->getJson('/api/flashcard')
+            ->assertOk()
+            ->assertExactJson(['decks' => []]);
+    }
+
+    public function test_quiz_update_revalidates_nested_questions_and_unknown_answers_are_rejected(): void
+    {
+        $user = User::factory()->create();
+        Sanctum::actingAs($user);
+
+        $quiz = $this->postJson('/api/kuis', [
+            'mata_kuliah' => 'Basis Data',
+            'judul' => 'Uji validasi',
+            'soal' => [[
+                'pertanyaan' => 'Soal?',
+                'opsi' => [
+                    ['kode' => 'A', 'teks' => 'Satu'],
+                    ['kode' => 'B', 'teks' => 'Dua'],
+                ],
+                'kunci' => 'A',
+            ]],
+        ])->assertCreated();
+        $quizId = $quiz->json('kuis.id');
+
+        $this->putJson("/api/kuis/{$quizId}", [
+            'soal' => [['pertanyaan' => 'Soal tidak lengkap']],
+        ])->assertUnprocessable();
+
+        $this->postJson("/api/kuis/{$quizId}/submit", [
+            'jawaban' => [999 => 'A'],
+        ])->assertUnprocessable();
+
+        $this->assertDatabaseCount('kuis_riwayat', 0);
     }
 
     public function test_user_can_create_flashcard_deck_and_update_mastery_status(): void
@@ -95,5 +147,10 @@ class KuisFlashcardStreakTest extends TestCase
         $patchRes->assertStatus(200)
             ->assertJsonPath('deck.kartu.0.hafal', true)
             ->assertJsonPath('deck.kartu.1.hafal', false);
+
+        $this->patchJson("/api/flashcard/{$deckId}/status", [
+            'kartu_id' => 999,
+            'hafal' => true,
+        ])->assertNotFound();
     }
 }

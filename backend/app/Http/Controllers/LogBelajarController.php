@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\LogBelajar;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class LogBelajarController extends Controller
@@ -12,21 +13,13 @@ class LogBelajarController extends Controller
         return LogBelajar::where('user_id', $request->user()->id)
             ->orderByDesc('waktu_selesai')
             ->limit(50)
-            ->get();
+            ->get(['id', 'mata_kuliah', 'durasi_menit', 'waktu_selesai']);
     }
 
-    public function store(Request $request)
+    public function store(): JsonResponse
     {
-        $data = $request->validate([
-            'mata_kuliah' => 'nullable|string|max:100',
-            'durasi_menit' => 'required|integer|min:1|max:180',
-        ]);
-
-        $log = LogBelajar::create($data + [
-            'user_id' => $request->user()->id,
-            'waktu_selesai' => now(),
-        ]);
-
-        return response()->json($log, 201);
+        return response()->json([
+            'message' => 'Buat sesi melalui endpoint Pomodoro agar durasi divalidasi server.',
+        ], 410);
     }
 }

@@ -9,7 +9,9 @@ class ProfileController extends Controller
 {
     // Item terkunci (topi, aurora) sengaja tidak masuk daftar.
     private const OUTFITS = ['none', 'hoodie', 'kemeja', 'toga'];
+
     private const BORDERS = ['none', 'hijau', 'coklat', 'gradasi', 'cahaya'];
+
     private const ANIMS = ['diam', 'goyang', 'melayang', 'kilau'];
 
     public function show(Request $request)

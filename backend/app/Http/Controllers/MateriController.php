@@ -4,25 +4,40 @@ namespace App\Http\Controllers;
 
 use App\Models\Materi;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+use Throwable;
 
 class MateriController extends Controller
 {
     public function index(Request $request)
     {
+        $filters = $request->validate([
+            'mata_kuliah_id' => [
+                'sometimes',
+                'integer',
+                'min:1',
+                Rule::exists('mata_kuliah', 'id')
+                    ->where('user_id', $request->user()->id),
+            ],
+            'bookmarked' => ['sometimes', 'boolean'],
+            'q' => ['sometimes', 'string', 'max:100'],
+        ]);
+
         $query = $request->user()->materi()->with('mataKuliah:id,nama');
 
-        if ($request->filled('mata_kuliah_id')) {
-            $query->where('mata_kuliah_id', $request->integer('mata_kuliah_id'));
+        if (array_key_exists('mata_kuliah_id', $filters)) {
+            $query->where('mata_kuliah_id', $filters['mata_kuliah_id']);
         }
 
-        if ($request->has('bookmarked')) {
-            $query->where('bookmarked', $request->boolean('bookmarked'));
+        if (array_key_exists('bookmarked', $filters)) {
+            $query->where('bookmarked', $filters['bookmarked']);
         }
 
-        if ($request->filled('q')) {
-            $query->where('nama', 'like', '%'.$request->string('q').'%');
+        if (! empty($filters['q'])) {
+            $query->where('nama', 'like', '%'.$filters['q'].'%');
         }
 
         return response()->json([
@@ -34,14 +49,37 @@ class MateriController extends Controller
     {
         $data = $request->validate([
             'mata_kuliah_id' => [
-                'required',
+                'required_without:mata_kuliah',
+                'nullable',
                 'integer',
+                'min:1',
                 Rule::exists('mata_kuliah', 'id')
                     ->where('user_id', $request->user()->id),
             ],
-            'file' => 'required|file|mimes:pdf,png|max:5120',
+            'mata_kuliah' => ['required_without:mata_kuliah_id', 'nullable', 'string', 'max:150'],
+            'file' => 'required|file|mimes:pdf,png|max:10240',
             'nama' => 'nullable|string|max:255',
         ]);
+
+        if (empty($data['mata_kuliah_id'])) {
+            $matchingCourses = $request->user()
+                ->mataKuliah()
+                ->where('nama', $data['mata_kuliah'])
+                ->limit(2)
+                ->get(['id']);
+
+            if ($matchingCourses->count() !== 1) {
+                throw ValidationException::withMessages([
+                    'mata_kuliah' => [
+                        $matchingCourses->isEmpty()
+                            ? 'Mata kuliah belum terdaftar pada akun ini.'
+                            : 'Nama mata kuliah tidak unik; pilih mata kuliah berdasarkan ID.',
+                    ],
+                ]);
+            }
+
+            $data['mata_kuliah_id'] = $matchingCourses->first()->id;
+        }
 
         $file = $data['file'];
         $path = $file->store('materi/'.$request->user()->id, 'local');
@@ -50,13 +88,21 @@ class MateriController extends Controller
             return response()->json(['message' => 'File materi gagal disimpan.'], 500);
         }
 
-        $materi = $request->user()->materi()->create([
-            'mata_kuliah_id' => $data['mata_kuliah_id'],
-            'nama' => $data['nama'] ?? $file->getClientOriginalName(),
-            'file_path' => $path,
-            'mime_type' => $file->getMimeType(),
-            'file_size' => $file->getSize(),
-        ]);
+        try {
+            $materi = DB::transaction(fn () => $request->user()->materi()->create([
+                'mata_kuliah_id' => $data['mata_kuliah_id'],
+                'nama' => $data['nama'] ?? $file->getClientOriginalName(),
+                'file_path' => $path,
+                'mime_type' => $file->getMimeType(),
+                'file_size' => $file->getSize(),
+            ]));
+        } catch (Throwable $exception) {
+            if (! Storage::disk('local')->delete($path)) {
+                report(new \RuntimeException("Failed to clean up uploaded material at {$path}."));
+            }
+
+            throw $exception;
+        }
 
         return response()->json(['data' => $this->present($materi->load('mataKuliah:id,nama'))], 201);
     }
@@ -76,9 +122,13 @@ class MateriController extends Controller
 
     public function toggleBookmark(Request $request, int $id)
     {
-        $materi = $request->user()->materi()->findOrFail($id);
-        $materi->bookmarked = ! $materi->bookmarked;
-        $materi->save();
+        $materi = DB::transaction(function () use ($request, $id) {
+            $materi = $request->user()->materi()->lockForUpdate()->findOrFail($id);
+            $materi->bookmarked = ! $materi->bookmarked;
+            $materi->save();
+
+            return $materi;
+        });
 
         return response()->json(['data' => $this->present($materi->load('mataKuliah:id,nama'))]);
     }
@@ -100,7 +150,8 @@ class MateriController extends Controller
     {
         $materi = $request->user()->materi()->findOrFail($id);
 
-        if (! Storage::disk('local')->delete($materi->file_path)) {
+        $disk = Storage::disk('local');
+        if ($disk->exists($materi->file_path) && ! $disk->delete($materi->file_path)) {
             return response()->json(['message' => 'File materi tidak dapat dihapus.'], 500);
         }
 
@@ -118,6 +169,8 @@ class MateriController extends Controller
             'nama' => $materi->nama,
             'mime_type' => $materi->mime_type,
             'file_size' => $materi->file_size,
+            'tipe' => $materi->mime_type === 'application/pdf' ? 'PDF' : 'PNG',
+            'ukuran' => $materi->file_size,
             'bookmarked' => $materi->bookmarked,
             'file_url' => route('api.materi.file', $materi),
             'created_at' => $materi->created_at,

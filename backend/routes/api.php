@@ -8,14 +8,18 @@ use App\Http\Controllers\KuisController;
 use App\Http\Controllers\LogBelajarController;
 use App\Http\Controllers\MataKuliahController;
 use App\Http\Controllers\MateriController;
+use App\Http\Controllers\MateriQuizController;
+use App\Http\Controllers\PomodoroSessionController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\StreakController;
 use App\Http\Controllers\TugasController;
 use App\Http\Middleware\EnsureUserIsAdmin;
 use Illuminate\Support\Facades\Route;
 
-Route::post('/register', [AuthController::class, 'register']);
-Route::post('/login', [AuthController::class, 'login']);
+Route::middleware('throttle:5,1')->group(function () {
+    Route::post('/register', [AuthController::class, 'register']);
+    Route::post('/login', [AuthController::class, 'login']);
+});
 
 Route::middleware('auth:sanctum')->group(function () {
     Route::post('/logout', [AuthController::class, 'logout']);
@@ -31,7 +35,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/kuis', [KuisController::class, 'store']);
     Route::put('/kuis/{id}', [KuisController::class, 'update']);
     Route::delete('/kuis/{id}', [KuisController::class, 'destroy']);
-    Route::post('/kuis/{id}/submit', [KuisController::class, 'submit']);
+    Route::post('/kuis/{id}/submit', [KuisController::class, 'submit'])->middleware('throttle:10,1');
 
     // Fitur 7: Flashcard
     Route::get('/flashcard', [FlashcardController::class, 'index']);
@@ -51,6 +55,14 @@ Route::middleware('auth:sanctum')->group(function () {
     // Pomodoro & Log Belajar
     Route::get('/log-belajar', [LogBelajarController::class, 'index']);
     Route::post('/log-belajar', [LogBelajarController::class, 'store']);
+    Route::prefix('pomodoro/sessions')->middleware('throttle:10,1')->group(function () {
+        Route::get('/active', [PomodoroSessionController::class, 'active']);
+        Route::post('/', [PomodoroSessionController::class, 'start']);
+        Route::post('/{id}/pause', [PomodoroSessionController::class, 'pause']);
+        Route::post('/{id}/resume', [PomodoroSessionController::class, 'resume']);
+        Route::post('/{id}/complete', [PomodoroSessionController::class, 'complete']);
+        Route::delete('/{id}', [PomodoroSessionController::class, 'cancel']);
+    });
 
     Route::get('/mata-kuliah', [MataKuliahController::class, 'index']);
     Route::post('/mata-kuliah', [MataKuliahController::class, 'store']);
@@ -58,6 +70,8 @@ Route::middleware('auth:sanctum')->group(function () {
 
     Route::get('/materi', [MateriController::class, 'index']);
     Route::post('/materi', [MateriController::class, 'store']);
+    Route::post('/materi/{id}/generate-quiz', [MateriQuizController::class, 'generate'])
+        ->middleware('throttle:3,1');
     Route::patch('/materi/{id}', [MateriController::class, 'update']);
     Route::patch('/materi/{id}/bookmark', [MateriController::class, 'toggleBookmark']);
     Route::get('/materi/{id}/file', [MateriController::class, 'download'])->name('api.materi.file');

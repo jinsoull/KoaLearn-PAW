@@ -46,7 +46,9 @@ export async function fetchKuisList(): Promise<{
 export async function createKuisApi(payload: {
   mata_kuliah: string;
   judul: string;
-  soal: Omit<QuizQuestion, "id">[];
+  soal: (Omit<QuizQuestion, "id" | "kunci"> & {
+    kunci: "A" | "B" | "C" | "D";
+  })[];
 }): Promise<{ kuis: QuizSet }> {
   return authedFetch<{ kuis: QuizSet }>("/kuis", {
     method: "POST",
@@ -64,6 +66,12 @@ export async function submitKuisApi(
   total_soal: number;
   kuis: QuizSet;
   riwayat: QuizHistoryItem;
+  review: {
+    soal_id: number;
+    jawaban: "A" | "B" | "C" | "D" | null;
+    kunci: "A" | "B" | "C" | "D";
+    benar: boolean;
+  }[];
 }> {
   return authedFetch(`/kuis/${kuisId}/submit`, {
     method: "POST",
