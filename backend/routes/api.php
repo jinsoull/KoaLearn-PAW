@@ -1,6 +1,8 @@
 <?php
 
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\FlashcardController;
 use App\Http\Controllers\KuisController;
 use App\Http\Controllers\StreakController;
@@ -13,6 +15,11 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/logout', [AuthController::class, 'logout']);
     Route::get('/user', [AuthController::class, 'me']);
 
+    // Fitur 3 & 4: Dashboard + Profil
+    Route::get('/dashboard/summary', [DashboardController::class, 'summary']);
+    Route::get('/profil', [ProfileController::class, 'show']);
+    Route::put('/profil', [ProfileController::class, 'update']);
+    Route::put('/profil/avatar', [ProfileController::class, 'updateAvatar']);
     // Fitur 6: Kuis
     Route::get('/kuis', [KuisController::class, 'index']);
     Route::post('/kuis', [KuisController::class, 'store']);
