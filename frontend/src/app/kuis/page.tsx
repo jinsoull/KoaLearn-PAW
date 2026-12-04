@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { ArrowLeft, Plus } from "lucide-react";
 import { KoaAppShell } from "@/components/layout/KoaAppShell";
 import { KoaCard } from "@/components/ui/KoaCard";
@@ -14,6 +14,11 @@ import {
   type QuizHistoryItem,
   type QuizSet,
 } from "@/lib/studyData";
+import {
+  createKuisApi,
+  fetchKuisList,
+  submitKuisApi,
+} from "@/lib/studyApi";
 
 type QuizMode = "list" | "play" | "result";
 
@@ -21,6 +26,10 @@ export default function KuisPage() {
   const [quizSets, setQuizSets] = useState<QuizSet[]>(INITIAL_QUIZ_SETS);
   const [history, setHistory] =
     useState<QuizHistoryItem[]>(INITIAL_QUIZ_HISTORY);
+  const [loadingApi, setLoadingApi] = useState(true);
+  const [apiNotice, setApiNotice] = useState("");
+  const [savingQuiz, setSavingQuiz] = useState(false);
+  const [submittingQuiz, setSubmittingQuiz] = useState(false);
 
   const [mode, setMode] = useState<QuizMode>("list");
   const [activeQuiz, setActiveQuiz] = useState<QuizSet | null>(null);
@@ -43,6 +52,27 @@ export default function KuisPage() {
   const [newKunci, setNewKunci] = useState<"A" | "B" | "C" | "D">("A");
   const [formError, setFormError] = useState("");
 
+  useEffect(() => {
+    let active = true;
+    fetchKuisList()
+      .then((res) => {
+        if (!active) return;
+        setQuizSets(res.kuis);
+        setHistory(res.riwayat);
+        setApiNotice("");
+      })
+      .catch(() => {
+        if (!active) return;
+        setApiNotice("Backend belum aktif — menampilkan data lokal sementara.");
+      })
+      .finally(() => {
+        if (active) setLoadingApi(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   function startQuiz(quiz: QuizSet) {
     setActiveQuiz(quiz);
     setCurrentIdx(0);
@@ -50,44 +80,28 @@ export default function KuisPage() {
     setMode("play");
   }
 
-  function finishQuiz() {
-    if (!activeQuiz) return;
-    const total = activeQuiz.soal.length;
-    const correct = activeQuiz.soal.filter(
-      (q) => answers[q.id] === q.kunci
-    ).length;
-    const score = Math.round((correct / total) * 100);
-    setLastScore(score);
-
-    setQuizSets((prev) =>
-      prev.map((q) =>
-        q.id === activeQuiz.id
-          ? {
-              ...q,
-              skorTerbaik:
-                q.skorTerbaik === null ? score : Math.max(q.skorTerbaik, score),
-            }
-          : q
-      )
-    );
-
-    const todayLabel = new Date().toLocaleDateString("id-ID", {
-      day: "numeric",
-      month: "short",
-      year: "numeric",
-    });
-
-    setHistory((prev) => [
-      {
-        id: Date.now(),
-        judul: activeQuiz.judul,
-        mataKuliah: activeQuiz.mataKuliah,
-        tanggal: todayLabel,
-        skor: score,
-      },
-      ...prev,
-    ]);
-    setMode("result");
+  async function finishQuiz() {
+    if (!activeQuiz || submittingQuiz) return;
+    setSubmittingQuiz(true);
+    try {
+      const res = await submitKuisApi(activeQuiz.id, answers);
+      setLastScore(res.skor);
+      setQuizSets((prev) =>
+        prev.map((q) => (q.id === res.kuis.id ? res.kuis : q))
+      );
+      setHistory((prev) => [res.riwayat, ...prev]);
+      setMode("result");
+    } catch {
+      const total = activeQuiz.soal.length;
+      const correct = activeQuiz.soal.filter(
+        (q) => answers[q.id] === q.kunci
+      ).length;
+      const score = Math.round((correct / total) * 100);
+      setLastScore(score);
+      setMode("result");
+    } finally {
+      setSubmittingQuiz(false);
+    }
   }
 
   function handleBackFromPlay() {
@@ -98,42 +112,49 @@ export default function KuisPage() {
     }
   }
 
-  function handleCreateQuiz(e: React.FormEvent) {
+  async function handleCreateQuiz(e: React.FormEvent) {
     e.preventDefault();
     if (!newTitle.trim() || !newQuestion.trim() || !optA.trim() || !optB.trim()) {
       setFormError("Judul kuis, pertanyaan, serta minimal opsi A dan B wajib diisi.");
       return;
     }
-    const created: QuizSet = {
-      id: Date.now(),
-      mataKuliah: newMatkul.trim() || "Umum",
-      judul: newTitle.trim(),
-      skorTerbaik: null,
-      soal: [
-        {
-          id: 1,
-          ringkasan: newQuestion.trim().slice(0, 48),
-          pertanyaan: newQuestion.trim(),
-          opsi: [
-            { kode: "A", teks: optA.trim() },
-            { kode: "B", teks: optB.trim() },
-            { kode: "C", teks: optC.trim() || "Opsi C" },
-            { kode: "D", teks: optD.trim() || "Opsi D" },
-          ],
-          kunci: newKunci,
-        },
-      ],
-    };
-    setQuizSets((prev) => [created, ...prev]);
-    setNewTitle("");
-    setNewQuestion("");
-    setOptA("");
-    setOptB("");
-    setOptC("");
-    setOptD("");
-    setNewKunci("A");
+
+    setSavingQuiz(true);
     setFormError("");
-    setCreateOpen(false);
+    try {
+      const res = await createKuisApi({
+        mata_kuliah: newMatkul.trim() || "Umum",
+        judul: newTitle.trim(),
+        soal: [
+          {
+            ringkasan: newQuestion.trim().slice(0, 48),
+            pertanyaan: newQuestion.trim(),
+            opsi: [
+              { kode: "A", teks: optA.trim() },
+              { kode: "B", teks: optB.trim() },
+              { kode: "C", teks: optC.trim() || "Opsi C" },
+              { kode: "D", teks: optD.trim() || "Opsi D" },
+            ],
+            kunci: newKunci,
+          },
+        ],
+      });
+      setQuizSets((prev) => [res.kuis, ...prev]);
+      setNewTitle("");
+      setNewQuestion("");
+      setOptA("");
+      setOptB("");
+      setOptC("");
+      setOptD("");
+      setNewKunci("A");
+      setCreateOpen(false);
+    } catch (err) {
+      setFormError(
+        err instanceof Error ? err.message : "Gagal menyimpan kuis ke server."
+      );
+    } finally {
+      setSavingQuiz(false);
+    }
   }
 
   return (
@@ -144,9 +165,21 @@ export default function KuisPage() {
           {mode === "list" && (
             <div className="space-y-6">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <h1 className="font-display text-[28px] font-semibold text-koa-text">
-                  Kuis pilihan ganda
-                </h1>
+                <div>
+                  <h1 className="font-display text-[28px] font-semibold text-koa-text">
+                    Kuis pilihan ganda
+                  </h1>
+                  {loadingApi && (
+                    <p className="text-xs font-semibold text-koa-muted">
+                      Menyinkronkan data kuis dari server...
+                    </p>
+                  )}
+                  {apiNotice && (
+                    <p className="text-xs font-semibold text-koa-wood-tan">
+                      {apiNotice}
+                    </p>
+                  )}
+                </div>
                 <KoaButton
                   variant="primary"
                   onClick={() => setCreateOpen(true)}
@@ -323,6 +356,8 @@ export default function KuisPage() {
                         <KoaButton
                           variant="primary"
                           disabled={!selected}
+                          isLoading={submittingQuiz}
+                          loadingText="Menghitung skor..."
                           onClick={finishQuiz}
                           className="h-11 rounded-xl px-6"
                         >
@@ -569,7 +604,12 @@ export default function KuisPage() {
                 >
                   Batal
                 </KoaButton>
-                <KoaButton type="submit" variant="primary">
+                <KoaButton
+                  type="submit"
+                  variant="primary"
+                  isLoading={savingQuiz}
+                  loadingText="Menyimpan..."
+                >
                   Simpan kuis
                 </KoaButton>
               </div>
