@@ -8,6 +8,7 @@ use App\Http\Controllers\KuisController;
 use App\Http\Controllers\StreakController;
 use App\Http\Controllers\TugasController;
 use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\LogBelajarController;
 
 Route::post('/register', [AuthController::class, 'register']);
 Route::post('/login', [AuthController::class, 'login']);
@@ -42,4 +43,8 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/tugas', [TugasController::class, 'store']);
     Route::patch('/tugas/{id}', [TugasController::class, 'update']);
     Route::delete('/tugas/{id}', [TugasController::class, 'destroy']);
+
+    // Pomodoro & Log Belajar
+    Route::get('/log-belajar', [LogBelajarController::class, 'index']);
+    Route::post('/log-belajar', [LogBelajarController::class, 'store']);
 });
