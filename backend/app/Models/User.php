@@ -24,6 +24,10 @@ class User extends Authenticatable
         'name',
         'email',
         'password',
+        'display_name',
+        'avatar_outfit',
+        'avatar_border',
+        'avatar_anim',
     ];
 
     /**
