@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { ArrowLeft, Plus } from "lucide-react";
 import { KoaAppShell } from "@/components/layout/KoaAppShell";
 import { KoaCard } from "@/components/ui/KoaCard";
@@ -14,13 +14,40 @@ import {
   type QuizHistoryItem,
   type QuizSet,
 } from "@/lib/studyData";
+import {
+  createKuisApi,
+  fetchKuisList,
+  submitKuisApi,
+} from "@/lib/studyApi";
 
 type QuizMode = "list" | "play" | "result";
+
+interface DraftQuestion {
+  pertanyaan: string;
+  optA: string;
+  optB: string;
+  optC: string;
+  optD: string;
+  kunci: "A" | "B" | "C" | "D";
+}
+
+const createEmptyQuestion = (): DraftQuestion => ({
+  pertanyaan: "",
+  optA: "",
+  optB: "",
+  optC: "",
+  optD: "",
+  kunci: "A",
+});
 
 export default function KuisPage() {
   const [quizSets, setQuizSets] = useState<QuizSet[]>(INITIAL_QUIZ_SETS);
   const [history, setHistory] =
     useState<QuizHistoryItem[]>(INITIAL_QUIZ_HISTORY);
+  const [loadingApi, setLoadingApi] = useState(true);
+  const [apiNotice, setApiNotice] = useState("");
+  const [savingQuiz, setSavingQuiz] = useState(false);
+  const [submittingQuiz, setSubmittingQuiz] = useState(false);
 
   const [mode, setMode] = useState<QuizMode>("list");
   const [activeQuiz, setActiveQuiz] = useState<QuizSet | null>(null);
@@ -31,17 +58,35 @@ export default function KuisPage() {
   const [lastScore, setLastScore] = useState(0);
   const [exitConfirmOpen, setExitConfirmOpen] = useState(false);
 
-  // Modal Buat / Edit Kuis
+  // Modal Buat / Edit Kuis (mendukung banyak soal)
   const [createOpen, setCreateOpen] = useState(false);
   const [newTitle, setNewTitle] = useState("");
   const [newMatkul, setNewMatkul] = useState("Basis Data");
-  const [newQuestion, setNewQuestion] = useState("");
-  const [optA, setOptA] = useState("");
-  const [optB, setOptB] = useState("");
-  const [optC, setOptC] = useState("");
-  const [optD, setOptD] = useState("");
-  const [newKunci, setNewKunci] = useState<"A" | "B" | "C" | "D">("A");
+  const [draftQuestions, setDraftQuestions] = useState<DraftQuestion[]>([
+    createEmptyQuestion(),
+  ]);
   const [formError, setFormError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    fetchKuisList()
+      .then((res) => {
+        if (!active) return;
+        setQuizSets(res.kuis);
+        setHistory(res.riwayat);
+        setApiNotice("");
+      })
+      .catch(() => {
+        if (!active) return;
+        setApiNotice("Backend belum aktif — menampilkan data lokal sementara.");
+      })
+      .finally(() => {
+        if (active) setLoadingApi(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   function startQuiz(quiz: QuizSet) {
     setActiveQuiz(quiz);
@@ -50,44 +95,28 @@ export default function KuisPage() {
     setMode("play");
   }
 
-  function finishQuiz() {
-    if (!activeQuiz) return;
-    const total = activeQuiz.soal.length;
-    const correct = activeQuiz.soal.filter(
-      (q) => answers[q.id] === q.kunci
-    ).length;
-    const score = Math.round((correct / total) * 100);
-    setLastScore(score);
-
-    setQuizSets((prev) =>
-      prev.map((q) =>
-        q.id === activeQuiz.id
-          ? {
-              ...q,
-              skorTerbaik:
-                q.skorTerbaik === null ? score : Math.max(q.skorTerbaik, score),
-            }
-          : q
-      )
-    );
-
-    const todayLabel = new Date().toLocaleDateString("id-ID", {
-      day: "numeric",
-      month: "short",
-      year: "numeric",
-    });
-
-    setHistory((prev) => [
-      {
-        id: Date.now(),
-        judul: activeQuiz.judul,
-        mataKuliah: activeQuiz.mataKuliah,
-        tanggal: todayLabel,
-        skor: score,
-      },
-      ...prev,
-    ]);
-    setMode("result");
+  async function finishQuiz() {
+    if (!activeQuiz || submittingQuiz) return;
+    setSubmittingQuiz(true);
+    try {
+      const res = await submitKuisApi(activeQuiz.id, answers);
+      setLastScore(res.skor);
+      setQuizSets((prev) =>
+        prev.map((q) => (q.id === res.kuis.id ? res.kuis : q))
+      );
+      setHistory((prev) => [res.riwayat, ...prev]);
+      setMode("result");
+    } catch {
+      const total = activeQuiz.soal.length;
+      const correct = activeQuiz.soal.filter(
+        (q) => answers[q.id] === q.kunci
+      ).length;
+      const score = Math.round((correct / total) * 100);
+      setLastScore(score);
+      setMode("result");
+    } finally {
+      setSubmittingQuiz(false);
+    }
   }
 
   function handleBackFromPlay() {
@@ -98,42 +127,61 @@ export default function KuisPage() {
     }
   }
 
-  function handleCreateQuiz(e: React.FormEvent) {
+  function updateDraftQuestion(
+    index: number,
+    patch: Partial<DraftQuestion>
+  ) {
+    setDraftQuestions((prev) =>
+      prev.map((q, i) => (i === index ? { ...q, ...patch } : q))
+    );
+  }
+
+  async function handleCreateQuiz(e: React.FormEvent) {
     e.preventDefault();
-    if (!newTitle.trim() || !newQuestion.trim() || !optA.trim() || !optB.trim()) {
-      setFormError("Judul kuis, pertanyaan, serta minimal opsi A dan B wajib diisi.");
+    if (!newTitle.trim()) {
+      setFormError("Judul kuis wajib diisi.");
       return;
     }
-    const created: QuizSet = {
-      id: Date.now(),
-      mataKuliah: newMatkul.trim() || "Umum",
-      judul: newTitle.trim(),
-      skorTerbaik: null,
-      soal: [
-        {
-          id: 1,
-          ringkasan: newQuestion.trim().slice(0, 48),
-          pertanyaan: newQuestion.trim(),
-          opsi: [
-            { kode: "A", teks: optA.trim() },
-            { kode: "B", teks: optB.trim() },
-            { kode: "C", teks: optC.trim() || "Opsi C" },
-            { kode: "D", teks: optD.trim() || "Opsi D" },
-          ],
-          kunci: newKunci,
-        },
-      ],
-    };
-    setQuizSets((prev) => [created, ...prev]);
-    setNewTitle("");
-    setNewQuestion("");
-    setOptA("");
-    setOptB("");
-    setOptC("");
-    setOptD("");
-    setNewKunci("A");
+
+    const invalidIdx = draftQuestions.findIndex(
+      (q) => !q.pertanyaan.trim() || !q.optA.trim() || !q.optB.trim()
+    );
+    if (invalidIdx !== -1) {
+      setFormError(
+        `Soal ${invalidIdx + 1}: pertanyaan serta minimal opsi A dan B wajib diisi.`
+      );
+      return;
+    }
+
+    setSavingQuiz(true);
     setFormError("");
-    setCreateOpen(false);
+    try {
+      const res = await createKuisApi({
+        mata_kuliah: newMatkul.trim() || "Umum",
+        judul: newTitle.trim(),
+        soal: draftQuestions.map((q) => ({
+          ringkasan: q.pertanyaan.trim().slice(0, 48),
+          pertanyaan: q.pertanyaan.trim(),
+          opsi: [
+            { kode: "A" as const, teks: q.optA.trim() },
+            { kode: "B" as const, teks: q.optB.trim() },
+            { kode: "C" as const, teks: q.optC.trim() || "Opsi C" },
+            { kode: "D" as const, teks: q.optD.trim() || "Opsi D" },
+          ],
+          kunci: q.kunci,
+        })),
+      });
+      setQuizSets((prev) => [res.kuis, ...prev]);
+      setNewTitle("");
+      setDraftQuestions([createEmptyQuestion()]);
+      setCreateOpen(false);
+    } catch (err) {
+      setFormError(
+        err instanceof Error ? err.message : "Gagal menyimpan kuis ke server."
+      );
+    } finally {
+      setSavingQuiz(false);
+    }
   }
 
   return (
@@ -144,9 +192,21 @@ export default function KuisPage() {
           {mode === "list" && (
             <div className="space-y-6">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <h1 className="font-display text-[28px] font-semibold text-koa-text">
-                  Kuis pilihan ganda
-                </h1>
+                <div>
+                  <h1 className="font-display text-[28px] font-semibold text-koa-text">
+                    Kuis pilihan ganda
+                  </h1>
+                  {loadingApi && (
+                    <p className="text-xs font-semibold text-koa-muted">
+                      Menyinkronkan data kuis dari server...
+                    </p>
+                  )}
+                  {apiNotice && (
+                    <p className="text-xs font-semibold text-koa-wood-tan">
+                      {apiNotice}
+                    </p>
+                  )}
+                </div>
                 <KoaButton
                   variant="primary"
                   onClick={() => setCreateOpen(true)}
@@ -323,6 +383,8 @@ export default function KuisPage() {
                         <KoaButton
                           variant="primary"
                           disabled={!selected}
+                          isLoading={submittingQuiz}
+                          loadingText="Menghitung skor..."
                           onClick={finishQuiz}
                           className="h-11 rounded-xl px-6"
                         >
@@ -502,64 +564,115 @@ export default function KuisPage() {
                 />
               </div>
 
-              <KoaInput
-                label="Pertanyaan soal 1"
-                placeholder="Tulis pertanyaan pilihan ganda..."
-                value={newQuestion}
-                onChange={(e) => setNewQuestion(e.target.value)}
-                required
-              />
+              <div className="max-h-[46vh] space-y-4 overflow-y-auto pr-1">
+                {draftQuestions.map((q, idx) => (
+                  <div
+                    key={idx}
+                    className="space-y-2.5 rounded-2xl border border-koa-border bg-koa-canvas/60 p-4"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="font-display text-sm font-semibold text-koa-green-dark">
+                        Soal {idx + 1}
+                      </span>
+                      {draftQuestions.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setDraftQuestions((prev) =>
+                              prev.filter((_, i) => i !== idx)
+                            )
+                          }
+                          className="text-xs font-bold text-koa-error-text hover:underline cursor-pointer"
+                        >
+                          Hapus soal
+                        </button>
+                      )}
+                    </div>
 
-              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                <KoaInput
-                  label="Opsi A"
-                  placeholder="Jawaban A"
-                  value={optA}
-                  onChange={(e) => setOptA(e.target.value)}
-                  required
-                />
-                <KoaInput
-                  label="Opsi B"
-                  placeholder="Jawaban B"
-                  value={optB}
-                  onChange={(e) => setOptB(e.target.value)}
-                  required
-                />
-                <KoaInput
-                  label="Opsi C"
-                  placeholder="Jawaban C"
-                  value={optC}
-                  onChange={(e) => setOptC(e.target.value)}
-                />
-                <KoaInput
-                  label="Opsi D"
-                  placeholder="Jawaban D"
-                  value={optD}
-                  onChange={(e) => setOptD(e.target.value)}
-                />
+                    <KoaInput
+                      label="Pertanyaan"
+                      placeholder={`Tulis pertanyaan soal ${idx + 1}...`}
+                      value={q.pertanyaan}
+                      onChange={(e) =>
+                        updateDraftQuestion(idx, { pertanyaan: e.target.value })
+                      }
+                      required
+                    />
+
+                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                      <KoaInput
+                        label="Opsi A"
+                        placeholder="Jawaban A"
+                        value={q.optA}
+                        onChange={(e) =>
+                          updateDraftQuestion(idx, { optA: e.target.value })
+                        }
+                        required
+                      />
+                      <KoaInput
+                        label="Opsi B"
+                        placeholder="Jawaban B"
+                        value={q.optB}
+                        onChange={(e) =>
+                          updateDraftQuestion(idx, { optB: e.target.value })
+                        }
+                        required
+                      />
+                      <KoaInput
+                        label="Opsi C"
+                        placeholder="Jawaban C"
+                        value={q.optC}
+                        onChange={(e) =>
+                          updateDraftQuestion(idx, { optC: e.target.value })
+                        }
+                      />
+                      <KoaInput
+                        label="Opsi D"
+                        placeholder="Jawaban D"
+                        value={q.optD}
+                        onChange={(e) =>
+                          updateDraftQuestion(idx, { optD: e.target.value })
+                        }
+                      />
+                    </div>
+
+                    <div>
+                      <span className="mb-1.5 block text-[12px] font-bold text-koa-text">
+                        Kunci jawaban Soal {idx + 1}
+                      </span>
+                      <div className="flex gap-2">
+                        {(["A", "B", "C", "D"] as const).map((k) => (
+                          <button
+                            key={k}
+                            type="button"
+                            onClick={() =>
+                              updateDraftQuestion(idx, { kunci: k })
+                            }
+                            className={`h-8 w-10 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+                              q.kunci === k
+                                ? "bg-koa-green text-white"
+                                : "bg-white text-koa-muted border border-koa-border hover:text-koa-text"
+                            }`}
+                          >
+                            {k}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                ))}
               </div>
 
-              <div>
-                <span className="mb-1.5 block text-[13px] font-bold text-koa-text">
-                  Kunci jawaban
-                </span>
-                <div className="flex gap-2">
-                  {(["A", "B", "C", "D"] as const).map((k) => (
-                    <button
-                      key={k}
-                      type="button"
-                      onClick={() => setNewKunci(k)}
-                      className={`h-9 w-11 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
-                        newKunci === k
-                          ? "bg-koa-green text-white"
-                          : "bg-koa-panel text-koa-muted hover:text-koa-text"
-                      }`}
-                    >
-                      {k}
-                    </button>
-                  ))}
-                </div>
-              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  setDraftQuestions((prev) => [...prev, createEmptyQuestion()])
+                }
+                className="inline-flex items-center gap-1.5 rounded-full bg-koa-chip px-4 py-2 text-xs font-bold text-koa-green-dark transition-colors hover:bg-[#CBEED9] cursor-pointer"
+              >
+                <Plus size={14} />
+                <span>Tambah soal berikutnya ({draftQuestions.length + 1})</span>
+              </button>
 
               <div className="flex justify-end gap-2 pt-2">
                 <KoaButton
@@ -569,7 +682,12 @@ export default function KuisPage() {
                 >
                   Batal
                 </KoaButton>
-                <KoaButton type="submit" variant="primary">
+                <KoaButton
+                  type="submit"
+                  variant="primary"
+                  isLoading={savingQuiz}
+                  loadingText="Menyimpan..."
+                >
                   Simpan kuis
                 </KoaButton>
               </div>

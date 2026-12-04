@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Fredoka, Nunito } from "next/font/google";
 import "./globals.css";
+import { KoaToastProvider } from "@/components/ui/KoaToast";
 
 const fredoka = Fredoka({
   variable: "--font-fredoka",
@@ -28,7 +29,7 @@ export default function RootLayout({
   return (
     <html lang="id" className={`${fredoka.variable} ${nunito.variable}`}>
       <body className="min-h-screen bg-koa-canvas text-koa-text antialiased">
-        {children}
+        <KoaToastProvider>{children}</KoaToastProvider>
       </body>
     </html>
   );
