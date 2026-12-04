@@ -99,3 +99,23 @@ export async function updateFlashcardStatusApi(
     body: JSON.stringify({ kartu_id: kartuId, hafal }),
   });
 }
+
+// ---------- Streak Belajar API (Fitur 10) ----------
+export interface StreakApiResponse {
+  streak_aktif: number;
+  hari_tercapai: number;
+  menit_hari_ini: number;
+  minggu_ini: {
+    key: string;
+    label: string;
+    menit: number;
+    selesai: boolean;
+    isToday?: boolean;
+    isRest?: boolean;
+    expression: "calm" | "happy" | "wink" | "alert" | "star" | "cool" | "zzz";
+  }[];
+}
+
+export async function fetchStreakSummary(): Promise<StreakApiResponse> {
+  return authedFetch<StreakApiResponse>("/streak");
+}
