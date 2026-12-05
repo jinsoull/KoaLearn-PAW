@@ -215,6 +215,7 @@ Pembagian tugas berikut sama dengan Laporan Bab I subbab 1.4.
 - **Halaman Profil:** rancangan tampilan profil, pengubahan data akun, dan pilihan baju, border, serta animasi avatar koala.
 - **Materi:** rancangan halaman daftar materi per mata kuliah, form upload, preview PDF atau gambar, filter, dan tombol bookmark.
 - **Streak Belajar:** rancangan komponen angka streak dan penanda hari belajar pada Dashboard.
+- **Implementasi:** antarmuka upload dan preview materi, halaman 404, komponen Toast, Skeleton, dan EmptyState, perbaikan responsif dan animasi flip flashcard, serta dokumentasi design system.
 
 **Catatan kontribusi.** Kontribusi tidak hanya diukur dari jumlah commit pada GitHub, karena sebagian pekerjaan berupa desain, perancangan sistem, pengujian, dan dokumentasi yang tidak tercatat sebagai commit. Selain itu, riwayat commit pada branch `main` sempat dirapikan (di-reset) di tengah pengerjaan sehingga pekerjaan awal tercatat sebagai satu merge besar. Setelah aplikasi dipublikasikan, setiap anggota menguji sendiri fitur yang menjadi tanggung jawabnya langsung pada aplikasi yang sudah online, lalu melaporkan temuan untuk diperbaiki.
 
