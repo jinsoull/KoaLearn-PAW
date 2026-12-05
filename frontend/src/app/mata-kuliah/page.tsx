@@ -8,6 +8,7 @@ import { KoaCard } from "@/components/ui/KoaCard";
 import { KoaButton } from "@/components/ui/KoaButton";
 import { KoaInput } from "@/components/ui/KoaInput";
 import { KoaModal } from "@/components/ui/KoaModal";
+import { useKoaToast } from "@/components/ui/KoaToast";
 import type { ApiError } from "@/lib/api";
 import {
   fetchMateriFile,
@@ -105,6 +106,7 @@ type ActiveFilter = "Semua" | "Bookmark" | number;
 
 export default function MateriPage() {
   const router = useRouter();
+  const toast = useKoaToast();
   const [files, setFiles] = useState<MateriFile[]>([]);
   const [mataKuliahList, setMataKuliahList] = useState<MataKuliahDto[]>([]);
   const [loadingMataKuliah, setLoadingMataKuliah] = useState(true);
@@ -136,6 +138,12 @@ export default function MateriPage() {
   const [quizConsent, setQuizConsent] = useState(false);
   const [generatingQuiz, setGeneratingQuiz] = useState(false);
   const [quizError, setQuizError] = useState("");
+  const [pendingDeleteFile, setPendingDeleteFile] = useState<MateriFile | null>(
+    null
+  );
+  const [deletingFile, setDeletingFile] = useState(false);
+  const [pendingDeleteCourse, setPendingDeleteCourse] =
+    useState<MataKuliahDto | null>(null);
 
   useEffect(() => {
     listMateri()
@@ -230,15 +238,21 @@ export default function MateriPage() {
     }
   }
 
-  async function deleteFile(file: MateriFile) {
-    if (!window.confirm(`Hapus "${file.nama}"?`)) return;
+  async function confirmDeleteFile() {
+    if (!pendingDeleteFile || deletingFile) return;
+    setDeletingFile(true);
     setErrorMsg("");
     try {
-      if (!simulasi) await removeMateri(file.id);
-      if (file.url) URL.revokeObjectURL(file.url);
-      setFiles((prev) => prev.filter((f) => f.id !== file.id));
+      if (!simulasi) await removeMateri(pendingDeleteFile.id);
+      if (pendingDeleteFile.url) URL.revokeObjectURL(pendingDeleteFile.url);
+      setFiles((prev) => prev.filter((f) => f.id !== pendingDeleteFile.id));
+      toast(`"${pendingDeleteFile.nama}" berhasil dihapus.`);
+      setPendingDeleteFile(null);
     } catch (err) {
       setErrorMsg((err as ApiError).message);
+      setPendingDeleteFile(null);
+    } finally {
+      setDeletingFile(false);
     }
   }
 
@@ -288,14 +302,9 @@ export default function MateriPage() {
     }
   }
 
-  async function handleDeleteMataKuliah(course: MataKuliahDto) {
-    if (
-      !window.confirm(
-        `Hapus ${course.nama}? Semua materi yang terkait juga akan terhapus.`
-      )
-    ) {
-      return;
-    }
+  async function confirmDeleteMataKuliah() {
+    if (!pendingDeleteCourse || deletingMataKuliahId !== null) return;
+    const course = pendingDeleteCourse;
 
     setDeletingMataKuliahId(course.id);
     setMataKuliahError("");
@@ -313,9 +322,12 @@ export default function MateriPage() {
       setMatkulFile((current) =>
         Number(current) === course.id ? "" : current
       );
+      toast(`Mata kuliah "${course.nama}" dihapus.`);
+      setPendingDeleteCourse(null);
     } catch (error) {
       const apiError = error as ApiError;
       setMataKuliahError(apiError.message || "Mata kuliah gagal dihapus.");
+      setPendingDeleteCourse(null);
     } finally {
       setDeletingMataKuliahId(null);
     }
@@ -380,6 +392,7 @@ export default function MateriPage() {
         Number(questionCount),
         quizConsent
       );
+      toast(`Kuis AI dari "${quizMateri.nama}" berhasil dibuat!`);
       setQuizMateri(null);
       router.push("/kuis");
     } catch (error) {
@@ -580,7 +593,7 @@ export default function MateriPage() {
 
                   <button
                     type="button"
-                    onClick={() => deleteFile(file)}
+                    onClick={() => setPendingDeleteFile(file)}
                     aria-label={`Hapus ${file.nama}`}
                     className="flex h-9 w-9 shrink-0 items-center justify-center self-end rounded-xl border border-koa-border text-koa-muted transition-colors hover:border-koa-error-text/40 hover:bg-koa-error-bg hover:text-koa-error-text sm:self-center cursor-pointer"
                   >
@@ -773,8 +786,8 @@ export default function MateriPage() {
                       <button
                         type="button"
                         disabled={deletingMataKuliahId !== null}
-                        onClick={() => void handleDeleteMataKuliah(course)}
-                        className="shrink-0 rounded-full bg-[#FDECEB] px-3 py-1.5 text-xs font-bold text-[#C9433B] transition-colors hover:bg-[#FADAD7] disabled:cursor-not-allowed disabled:opacity-50"
+                        onClick={() => setPendingDeleteCourse(course)}
+                        className="shrink-0 rounded-full bg-[#FDECEB] px-3 py-1.5 text-xs font-bold text-[#C9433B] transition-colors hover:bg-[#FADAD7] disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
                       >
                         {deletingMataKuliahId === course.id ? "Menghapus..." : "Hapus"}
                       </button>
@@ -783,6 +796,85 @@ export default function MateriPage() {
                 </div>
               )}
             </div>
+          </KoaModal>
+
+          {/* Modal Konfirmasi Hapus Materi */}
+          <KoaModal
+            open={Boolean(pendingDeleteFile)}
+            title="Hapus materi?"
+            subtitle="File materi akan dihapus permanen dari ruang belajarmu."
+            onClose={() => setPendingDeleteFile(null)}
+            maxWidthClass="max-w-md"
+          >
+            {pendingDeleteFile && (
+              <div className="space-y-4">
+                <div className="rounded-2xl border border-[#E99A95] bg-[#FDECEB] p-4 text-sm">
+                  <p className="break-all font-bold text-koa-text">
+                    {pendingDeleteFile.nama}
+                  </p>
+                  <p className="text-xs text-koa-muted">
+                    {pendingDeleteFile.mataKuliah} · {pendingDeleteFile.ukuran}
+                  </p>
+                </div>
+                <div className="flex justify-end gap-2">
+                  <KoaButton
+                    variant="outline"
+                    onClick={() => setPendingDeleteFile(null)}
+                  >
+                    Batal
+                  </KoaButton>
+                  <KoaButton
+                    variant="danger"
+                    isLoading={deletingFile}
+                    loadingText="Menghapus..."
+                    onClick={() => void confirmDeleteFile()}
+                  >
+                    Ya, hapus materi
+                  </KoaButton>
+                </div>
+              </div>
+            )}
+          </KoaModal>
+
+          {/* Modal Konfirmasi Hapus Mata Kuliah */}
+          <KoaModal
+            open={Boolean(pendingDeleteCourse)}
+            title="Hapus mata kuliah?"
+            subtitle="Semua materi yang terkait dengan mata kuliah ini juga akan terhapus."
+            onClose={() => setPendingDeleteCourse(null)}
+            maxWidthClass="max-w-md"
+          >
+            {pendingDeleteCourse && (
+              <div className="space-y-4">
+                <div className="rounded-2xl border border-[#E99A95] bg-[#FDECEB] p-4 text-sm">
+                  <p className="font-bold text-koa-text">
+                    {pendingDeleteCourse.nama}
+                  </p>
+                  <p className="text-xs text-koa-muted">
+                    {pendingDeleteCourse.kode}
+                    {pendingDeleteCourse.dosen
+                      ? ` · ${pendingDeleteCourse.dosen}`
+                      : ""}
+                  </p>
+                </div>
+                <div className="flex justify-end gap-2">
+                  <KoaButton
+                    variant="outline"
+                    onClick={() => setPendingDeleteCourse(null)}
+                  >
+                    Batal
+                  </KoaButton>
+                  <KoaButton
+                    variant="danger"
+                    isLoading={deletingMataKuliahId === pendingDeleteCourse.id}
+                    loadingText="Menghapus..."
+                    onClick={() => void confirmDeleteMataKuliah()}
+                  >
+                    Ya, hapus mata kuliah
+                  </KoaButton>
+                </div>
+              </div>
+            )}
           </KoaModal>
 
           <KoaModal
