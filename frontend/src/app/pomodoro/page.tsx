@@ -408,18 +408,28 @@ export default function PomodoroPage() {
 
               {/* Inputs */}
               <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <KoaInput
-                  label="Mata kuliah (opsional)"
-                  placeholder="Pilih dari mata kuliahmu"
-                  list="pomodoro-matkul-options"
-                  value={matkul}
-                  onChange={(e) => setMatkul(e.target.value)}
-                />
-                <datalist id="pomodoro-matkul-options">
-                  {matkulOptions.map((nama) => (
-                    <option key={nama} value={nama} />
-                  ))}
-                </datalist>
+                <div>
+                  <label
+                    htmlFor="pomodoro-matkul-select"
+                    className="mb-1.5 block text-[13px] font-bold text-koa-text"
+                  >
+                    Mata kuliah (opsional)
+                  </label>
+                  <select
+                    id="pomodoro-matkul-select"
+                    value={matkul}
+                    disabled={Boolean(activeSession)}
+                    onChange={(e) => setMatkul(e.target.value)}
+                    className="h-11 w-full rounded-xl border border-koa-border bg-white px-3.5 text-sm text-koa-text focus:border-koa-green-focus focus:outline-none disabled:cursor-not-allowed disabled:bg-koa-canvas/70"
+                  >
+                    <option value="">Tanpa mata kuliah (Umum)</option>
+                    {matkulOptions.map((nama) => (
+                      <option key={nama} value={nama}>
+                        {nama}
+                      </option>
+                    ))}
+                  </select>
+                </div>
                 <KoaInput
                   label="Target fokus (opsional)"
                   placeholder="Contoh: Review bab 4"
@@ -429,7 +439,7 @@ export default function PomodoroPage() {
               </div>
 
               {/* Koala-Head Pomodoro Timer */}
-              <div className="my-7 flex justify-center">
+              <div className="my-7 flex flex-col items-center">
                 <div className="relative flex h-[248px] w-[264px] items-center justify-center">
                   {/* Left Koala Ear */}
                   <div className="absolute top-1 left-2 flex h-[84px] w-[84px] items-center justify-center rounded-full border-[5px] border-koa-green bg-[#DFF2E7]">
@@ -477,6 +487,11 @@ export default function PomodoroPage() {
                     </span>
                   </div>
                 </div>
+                {targetFokus.trim() && (
+                  <p className="mt-3 rounded-full bg-koa-panel px-4 py-1.5 text-xs font-bold text-koa-text">
+                    Target fokus: {targetFokus.trim()}
+                  </p>
+                )}
               </div>
 
               {/* Action Controls */}

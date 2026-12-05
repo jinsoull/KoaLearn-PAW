@@ -1,6 +1,8 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import Link from "next/link";
+import { ShieldAlert } from "lucide-react";
 import { KoaAppShell } from "@/components/layout/KoaAppShell";
 import { KoaCard } from "@/components/ui/KoaCard";
 import { KoaButton } from "@/components/ui/KoaButton";
@@ -18,6 +20,7 @@ export default function AdminPage() {
   const [loadingUsers, setLoadingUsers] = useState(true);
   const [savingUserId, setSavingUserId] = useState<number | null>(null);
   const [userError, setUserError] = useState("");
+  const [isForbidden, setIsForbidden] = useState(false);
 
   // Modal Konfirmasi Ubah Role & Hapus Pengguna (anti salah klik)
   const [pendingRoleUser, setPendingRoleUser] = useState<AdminUser | null>(null);
@@ -32,6 +35,9 @@ export default function AdminPage() {
       .catch((error: unknown) => {
         if (!active) return;
         const apiError = error as ApiError;
+        if (apiError.status === 403) {
+          setIsForbidden(true);
+        }
         setUserError(apiError.message || "Daftar pengguna gagal dimuat.");
       })
       .finally(() => {
@@ -94,6 +100,27 @@ export default function AdminPage() {
           </div>
 
           {/* Main Card */}
+          {isForbidden ? (
+            <KoaCard className="px-6 py-12 text-center">
+              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-koa-error-bg text-koa-error-text">
+                <ShieldAlert size={28} />
+              </div>
+              <h2 className="mt-4 font-display text-xl font-semibold text-koa-text">
+                403 · Akses Khusus Admin
+              </h2>
+              <p className="mx-auto mt-1.5 max-w-md text-sm text-koa-muted">
+                Halaman Panel Admin hanya dapat dibuka oleh akun dengan peran
+                Admin. Kembali ke Beranda untuk melanjutkan belajarmu.
+              </p>
+              <div className="mt-6 flex justify-center">
+                <Link href="/dashboard">
+                  <KoaButton variant="primary" className="h-11 rounded-xl px-6">
+                    Kembali ke Beranda
+                  </KoaButton>
+                </Link>
+              </div>
+            </KoaCard>
+          ) : (
           <KoaCard className="p-5 sm:p-6">
             <div className="space-y-3">
               {userError && (
@@ -155,6 +182,7 @@ export default function AdminPage() {
               ))}
             </div>
           </KoaCard>
+          )}
 
           {/* Modal Konfirmasi Ubah Role */}
           <KoaModal
