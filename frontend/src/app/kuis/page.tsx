@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { ArrowLeft, Plus } from "lucide-react";
+import { ArrowLeft, Plus, Trash2 } from "lucide-react";
 import { KoaAppShell } from "@/components/layout/KoaAppShell";
 import { KoaCard } from "@/components/ui/KoaCard";
 import { KoaBadge } from "@/components/ui/KoaBadge";
@@ -14,8 +14,10 @@ import {
 } from "@/lib/studyData";
 import {
   createKuisApi,
+  deleteKuisApi,
   fetchKuisList,
   submitKuisApi,
+  updateKuisApi,
 } from "@/lib/studyApi";
 
 type QuizMode = "list" | "play" | "result";
@@ -67,12 +69,19 @@ export default function KuisPage() {
 
   // Modal Buat / Edit Kuis (mendukung banyak soal)
   const [createOpen, setCreateOpen] = useState(false);
+  const [editingQuizId, setEditingQuizId] = useState<number | null>(null);
   const [newTitle, setNewTitle] = useState("");
   const [newMatkul, setNewMatkul] = useState("");
   const [draftQuestions, setDraftQuestions] = useState<DraftQuestion[]>([
     createEmptyQuestion(),
   ]);
   const [formError, setFormError] = useState("");
+
+  // Modal Konfirmasi Hapus Kuis
+  const [pendingDeleteQuiz, setPendingDeleteQuiz] = useState<QuizSet | null>(
+    null
+  );
+  const [deletingQuiz, setDeletingQuiz] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -186,6 +195,56 @@ export default function KuisPage() {
     );
   }
 
+  function openCreateModal() {
+    setEditingQuizId(null);
+    setNewTitle("");
+    setNewMatkul("");
+    setDraftQuestions([createEmptyQuestion()]);
+    setFormError("");
+    setCreateOpen(true);
+  }
+
+  function openEditModal(quiz: QuizSet) {
+    setEditingQuizId(quiz.id);
+    setNewTitle(quiz.judul);
+    setNewMatkul(quiz.mataKuliah);
+    const mapped: DraftQuestion[] =
+      quiz.soal.length > 0
+        ? quiz.soal.map((q) => {
+            const getOpt = (kode: "A" | "B" | "C" | "D") =>
+              q.opsi.find((o) => o.kode === kode)?.teks ?? "";
+            return {
+              pertanyaan: q.pertanyaan,
+              optA: getOpt("A"),
+              optB: getOpt("B"),
+              optC: getOpt("C"),
+              optD: getOpt("D"),
+              kunci: q.kunci ?? "A",
+            };
+          })
+        : [createEmptyQuestion()];
+    setDraftQuestions(mapped);
+    setFormError("");
+    setCreateOpen(true);
+  }
+
+  async function confirmDeleteQuiz() {
+    if (!pendingDeleteQuiz || deletingQuiz) return;
+    setDeletingQuiz(true);
+    try {
+      await deleteKuisApi(pendingDeleteQuiz.id);
+      setQuizSets((prev) => prev.filter((q) => q.id !== pendingDeleteQuiz.id));
+      setPendingDeleteQuiz(null);
+    } catch (err) {
+      setApiNotice(
+        err instanceof Error ? err.message : "Gagal menghapus kuis."
+      );
+      setPendingDeleteQuiz(null);
+    } finally {
+      setDeletingQuiz(false);
+    }
+  }
+
   async function handleCreateQuiz(e: React.FormEvent) {
     e.preventDefault();
     if (!newTitle.trim()) {
@@ -205,23 +264,33 @@ export default function KuisPage() {
 
     setSavingQuiz(true);
     setFormError("");
+    const payload = {
+      mata_kuliah: newMatkul.trim() || "Umum",
+      judul: newTitle.trim(),
+      soal: draftQuestions.map((q) => ({
+        ringkasan: q.pertanyaan.trim().slice(0, 48),
+        pertanyaan: q.pertanyaan.trim(),
+        opsi: [
+          { kode: "A" as const, teks: q.optA.trim() },
+          { kode: "B" as const, teks: q.optB.trim() },
+          { kode: "C" as const, teks: q.optC.trim() || "Opsi C" },
+          { kode: "D" as const, teks: q.optD.trim() || "Opsi D" },
+        ],
+        kunci: q.kunci,
+      })),
+    };
+
     try {
-      const res = await createKuisApi({
-        mata_kuliah: newMatkul.trim() || "Umum",
-        judul: newTitle.trim(),
-        soal: draftQuestions.map((q) => ({
-          ringkasan: q.pertanyaan.trim().slice(0, 48),
-          pertanyaan: q.pertanyaan.trim(),
-          opsi: [
-            { kode: "A" as const, teks: q.optA.trim() },
-            { kode: "B" as const, teks: q.optB.trim() },
-            { kode: "C" as const, teks: q.optC.trim() || "Opsi C" },
-            { kode: "D" as const, teks: q.optD.trim() || "Opsi D" },
-          ],
-          kunci: q.kunci,
-        })),
-      });
-      setQuizSets((prev) => [res.kuis, ...prev]);
+      if (editingQuizId !== null) {
+        const res = await updateKuisApi(editingQuizId, payload);
+        setQuizSets((prev) =>
+          prev.map((q) => (q.id === res.kuis.id ? res.kuis : q))
+        );
+      } else {
+        const res = await createKuisApi(payload);
+        setQuizSets((prev) => [res.kuis, ...prev]);
+      }
+      setEditingQuizId(null);
       setNewTitle("");
       setDraftQuestions([createEmptyQuestion()]);
       setCreateOpen(false);
@@ -259,7 +328,7 @@ export default function KuisPage() {
                 </div>
                 <KoaButton
                   variant="primary"
-                  onClick={() => setCreateOpen(true)}
+                  onClick={openCreateModal}
                   className="h-11 rounded-xl px-5"
                 >
                   <Plus size={16} />
@@ -286,25 +355,29 @@ export default function KuisPage() {
                       </p>
                     </div>
 
-                    <div className="mt-5 flex items-center gap-2.5">
+                    <div className="mt-5 flex items-center gap-2">
                       <KoaButton
                         variant="primary"
                         onClick={() => startQuiz(quiz)}
-                        className="h-10 rounded-xl px-5 text-sm"
+                        className="h-10 rounded-xl px-4 text-sm"
                       >
                         Mulai kuis
                       </KoaButton>
                       <KoaButton
                         variant="outline"
-                        onClick={() => {
-                          setNewTitle(quiz.judul);
-                          setNewMatkul(quiz.mataKuliah);
-                          setCreateOpen(true);
-                        }}
-                        className="h-10 rounded-xl px-4 text-sm"
+                        onClick={() => openEditModal(quiz)}
+                        className="h-10 rounded-xl px-3.5 text-sm"
                       >
                         Edit
                       </KoaButton>
+                      <button
+                        type="button"
+                        onClick={() => setPendingDeleteQuiz(quiz)}
+                        aria-label={`Hapus kuis ${quiz.judul}`}
+                        className="ml-auto flex h-10 w-10 items-center justify-center rounded-xl border border-koa-border text-koa-muted transition-colors hover:border-koa-error-text/40 hover:bg-koa-error-bg hover:text-koa-error-text cursor-pointer"
+                      >
+                        <Trash2 size={15} />
+                      </button>
                     </div>
                   </KoaCard>
                 ))}
@@ -598,13 +671,57 @@ export default function KuisPage() {
             </div>
           </KoaModal>
 
-          {/* Modal Buat Kuis Baru */}
+          {/* Modal Konfirmasi Hapus Kuis */}
+          <KoaModal
+            open={Boolean(pendingDeleteQuiz)}
+            title="Hapus kuis?"
+            subtitle="Kuis dan seluruh soalnya akan dihapus permanen dari akunmu."
+            onClose={() => setPendingDeleteQuiz(null)}
+            maxWidthClass="max-w-md"
+          >
+            {pendingDeleteQuiz && (
+              <div className="space-y-4">
+                <div className="rounded-2xl border border-[#E99A95] bg-[#FDECEB] p-4 text-sm">
+                  <p className="font-bold text-koa-text">
+                    {pendingDeleteQuiz.judul}
+                  </p>
+                  <p className="text-xs text-koa-muted">
+                    {pendingDeleteQuiz.mataKuliah} ·{" "}
+                    {pendingDeleteQuiz.soal.length} soal
+                  </p>
+                </div>
+                <div className="flex justify-end gap-2">
+                  <KoaButton
+                    variant="outline"
+                    onClick={() => setPendingDeleteQuiz(null)}
+                  >
+                    Batal
+                  </KoaButton>
+                  <KoaButton
+                    variant="danger"
+                    isLoading={deletingQuiz}
+                    loadingText="Menghapus..."
+                    onClick={confirmDeleteQuiz}
+                  >
+                    Ya, hapus kuis
+                  </KoaButton>
+                </div>
+              </div>
+            )}
+          </KoaModal>
+
+          {/* Modal Buat / Edit Kuis */}
           <KoaModal
             open={createOpen}
-            title="Buat kuis baru"
-            subtitle="Tambahkan kuis pilihan ganda untuk latihan mandiri."
+            title={editingQuizId !== null ? "Edit kuis" : "Buat kuis baru"}
+            subtitle={
+              editingQuizId !== null
+                ? "Perbarui judul, soal, dan pastikan kunci jawaban setiap soal sudah sesuai."
+                : "Tambahkan kuis pilihan ganda untuk latihan mandiri."
+            }
             onClose={() => {
               setCreateOpen(false);
+              setEditingQuizId(null);
               setFormError("");
             }}
           >
