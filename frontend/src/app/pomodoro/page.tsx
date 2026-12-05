@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { KoaAppShell } from "@/components/layout/KoaAppShell";
 import { KoaCard } from "@/components/ui/KoaCard";
 import { KoaBadge } from "@/components/ui/KoaBadge";
@@ -20,6 +20,46 @@ import {
 import { listMataKuliah } from "@/lib/mataKuliahApi";
 
 type PomodoroMode = "fokus" | "pendek" | "panjang";
+
+// Ambil (atau buat) AudioContext. Browser hanya mengizinkan suara setelah
+// pengguna menekan sesuatu, jadi ini dipanggil saat tombol Mulai ditekan.
+function siapkanSuara(ref: React.RefObject<AudioContext | null>) {
+  try {
+    if (!ref.current) {
+      const Ctx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext?: typeof AudioContext })
+          .webkitAudioContext;
+      if (!Ctx) return null;
+      ref.current = new Ctx();
+    }
+    if (ref.current.state === "suspended") void ref.current.resume();
+    return ref.current;
+  } catch {
+    return null;
+  }
+}
+
+// Bunyi lonceng pendek 4 kali (tanpa file audio).
+function bunyiAlarm(ref: React.RefObject<AudioContext | null>) {
+  const ctx = siapkanSuara(ref);
+  if (!ctx) return;
+  const nada = [880, 1175, 880, 1175];
+  nada.forEach((freq, i) => {
+    const mulai = ctx.currentTime + i * 0.35;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.value = freq;
+    gain.gain.setValueAtTime(0.0001, mulai);
+    gain.gain.exponentialRampToValueAtTime(0.35, mulai + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, mulai + 0.3);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(mulai);
+    osc.stop(mulai + 0.32);
+  });
+}
 
 interface StudyLog {
   id: number;
@@ -52,6 +92,21 @@ export default function PomodoroPage() {
   const [timerError, setTimerError] = useState("");
   const [logsError, setLogsError] = useState("");
   const [matkulOptions, setMatkulOptions] = useState<string[]>([]);
+
+  // Pop-up "waktu habis" + suara alarm saat timer mencapai 0
+  const audioRef = useRef<AudioContext | null>(null);
+  const [alarm, setAlarm] = useState<{ mode: PomodoroMode; menit: number } | null>(
+    null
+  );
+
+  useEffect(() => {
+    if (!alarm) return;
+    const judulLama = document.title;
+    document.title = "Waktu habis! | KoaLearn";
+    return () => {
+      document.title = judulLama;
+    };
+  }, [alarm]);
 
   // Modal Atur Durasi
   const [durasiModalOpen, setDurasiModalOpen] = useState(false);
@@ -126,6 +181,8 @@ export default function PomodoroPage() {
     // The timer reaching zero is the state transition that stops its interval.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setRunning(false);
+    bunyiAlarm(audioRef);
+    setAlarm({ mode, menit: durations[mode] });
     if (mode !== "fokus") {
       setSecondsLeft(durations[mode] * 60);
       return;
@@ -161,6 +218,7 @@ export default function PomodoroPage() {
 
   async function handleToggleRunning() {
     if (timerBusy) return;
+    siapkanSuara(audioRef); // izinkan suara (harus dari klik pengguna)
     setTimerError("");
 
     if (mode !== "fokus") {
@@ -497,6 +555,52 @@ export default function PomodoroPage() {
               </div>
             </KoaCard>
           </div>
+
+          {/* Pop-up waktu habis */}
+          <KoaModal
+            open={alarm !== null}
+            title={
+              alarm?.mode === "fokus"
+                ? "Sesi fokus selesai, kerja bagus!"
+                : "Istirahat selesai, koala sudah segar lagi!"
+            }
+            subtitle={
+              alarm?.mode === "fokus"
+                ? `${alarm.menit} menit fokusmu sudah masuk ke log belajar.`
+                : "Waktunya kembali menimba ilmu."
+            }
+            onClose={() => setAlarm(null)}
+            maxWidthClass="max-w-md"
+          >
+            <p className="text-sm leading-relaxed text-koa-muted">
+              {alarm?.mode === "fokus"
+                ? "Regangkan badan, minum dulu, lalu istirahat sebentar. Sedikit-sedikit, asal jalan."
+                : "Yuk mulai sesi fokus berikutnya biar streak belajarmu tetap terjaga."}
+            </p>
+            <div className="mt-5 flex flex-wrap justify-end gap-2">
+              <KoaButton
+                type="button"
+                variant="outline"
+                onClick={() => setAlarm(null)}
+              >
+                Nanti dulu
+              </KoaButton>
+              <KoaButton
+                type="button"
+                variant="primary"
+                onClick={() => {
+                  const berikut: PomodoroMode =
+                    alarm?.mode === "fokus" ? "pendek" : "fokus";
+                  setAlarm(null);
+                  void switchMode(berikut);
+                }}
+              >
+                {alarm?.mode === "fokus"
+                  ? "Pindah ke istirahat"
+                  : "Pindah ke fokus"}
+              </KoaButton>
+            </div>
+          </KoaModal>
 
           {/* Modal Atur Durasi */}
           <KoaModal
