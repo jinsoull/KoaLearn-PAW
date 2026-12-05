@@ -181,9 +181,9 @@ export default function PomodoroPage() {
     // The timer reaching zero is the state transition that stops its interval.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setRunning(false);
-    bunyiAlarm(audioRef);
-    setAlarm({ mode, menit: durations[mode] });
     if (mode !== "fokus") {
+      bunyiAlarm(audioRef);
+      setAlarm({ mode, menit: durations[mode] });
       setSecondsLeft(durations[mode] * 60);
       return;
     }
@@ -207,10 +207,14 @@ export default function PomodoroPage() {
         ]);
         setActiveSession(null);
         setSecondsLeft(durations.fokus * 60);
+        bunyiAlarm(audioRef);
+        setAlarm({ mode: "fokus", menit: log.durasi_menit });
       })
       .catch((error: unknown) => {
         setTimerError(
-          error instanceof Error ? error.message : "Sesi Pomodoro gagal disimpan."
+          error instanceof Error
+            ? `${error.message} Klik "Simpan sesi fokus" untuk mencoba lagi.`
+            : 'Sesi Pomodoro gagal disimpan. Klik "Simpan sesi fokus" untuk mencoba lagi.'
         );
       })
       .finally(() => setTimerBusy(false));
