@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Check, Plus, RotateCw } from "lucide-react";
+import { Check, Plus, RotateCw, Trash2 } from "lucide-react";
 import { KoaAppShell } from "@/components/layout/KoaAppShell";
 import { KoaCard } from "@/components/ui/KoaCard";
 import { KoaBadge } from "@/components/ui/KoaBadge";
@@ -13,6 +13,7 @@ import {
 } from "@/lib/studyData";
 import {
   createFlashcardDeckApi,
+  deleteFlashcardDeckApi,
   fetchFlashcardDecks,
   updateFlashcardStatusApi,
 } from "@/lib/studyApi";
@@ -24,6 +25,10 @@ export default function FlashcardPage() {
   const [flipped, setFlipped] = useState(false);
   const [sessionDone, setSessionDone] = useState(false);
   const [savingDeck, setSavingDeck] = useState(false);
+  const [markingBusy, setMarkingBusy] = useState(false);
+  const [pendingDeleteDeck, setPendingDeleteDeck] =
+    useState<FlashcardDeck | null>(null);
+  const [deletingDeck, setDeletingDeck] = useState(false);
   const [apiAvailable, setApiAvailable] = useState(false);
   const [apiError, setApiError] = useState("");
   const [loadingApi, setLoadingApi] = useState(true);
@@ -124,6 +129,7 @@ export default function FlashcardPage() {
   }
 
   async function markCard(hafal: boolean) {
+    if (markingBusy) return;
     if (!apiAvailable) {
       setApiError("Backend belum tersedia; perubahan kartu tidak disimpan.");
       return;
@@ -132,6 +138,7 @@ export default function FlashcardPage() {
     if (!activeDeck || !activeCard) return;
 
     const currentCard = activeCard;
+    setMarkingBusy(true);
     try {
       const { deck } = await updateFlashcardStatusApi(
         activeDeck.id,
@@ -146,6 +153,7 @@ export default function FlashcardPage() {
           ? error.message
           : "Status kartu gagal disimpan."
       );
+      setMarkingBusy(false);
       return;
     }
 
@@ -154,6 +162,31 @@ export default function FlashcardPage() {
       setSessionDone(true);
     } else {
       setCardIndex((i) => i + 1);
+    }
+    setMarkingBusy(false);
+  }
+
+  async function confirmDeleteDeck() {
+    if (!pendingDeleteDeck || deletingDeck) return;
+    setDeletingDeck(true);
+    try {
+      await deleteFlashcardDeckApi(pendingDeleteDeck.id);
+      const remaining = decks.filter((d) => d.id !== pendingDeleteDeck.id);
+      setDecks(remaining);
+      if (activeDeckId === pendingDeleteDeck.id) {
+        setActiveDeckId(remaining[0]?.id ?? 0);
+        setCardIndex(0);
+        setFlipped(false);
+        setSessionDone(false);
+      }
+      setPendingDeleteDeck(null);
+    } catch (error) {
+      setApiError(
+        error instanceof Error ? error.message : "Set kartu gagal dihapus."
+      );
+      setPendingDeleteDeck(null);
+    } finally {
+      setDeletingDeck(false);
     }
   }
 
@@ -268,24 +301,36 @@ export default function FlashcardPage() {
                   const hafalCount = deck.kartu.filter((c) => c.hafal).length;
 
                   return (
-                    <button
+                    <div
                       key={deck.id}
-                      type="button"
-                      onClick={() => selectDeck(deck.id)}
-                      className={`w-full rounded-2xl border px-4 py-3.5 text-left transition-all cursor-pointer ${
+                      className={`flex items-center justify-between gap-2 rounded-2xl border px-3.5 py-3 transition-all ${
                         isActive
                           ? "border-koa-green bg-[#E2F4EA]"
                           : "border-transparent bg-white hover:border-koa-border hover:bg-koa-canvas/60"
                       }`}
                     >
-                      <p className="text-[14px] font-bold text-koa-text">
-                        {deck.judul}
-                      </p>
-                      <p className="mt-0.5 text-xs font-semibold text-koa-muted">
-                        {deck.mataKuliah} · {hafalCount}/{deck.kartu.length}{" "}
-                        hafal
-                      </p>
-                    </button>
+                      <button
+                        type="button"
+                        onClick={() => selectDeck(deck.id)}
+                        className="min-w-0 flex-1 text-left cursor-pointer"
+                      >
+                        <p className="truncate text-[14px] font-bold text-koa-text">
+                          {deck.judul}
+                        </p>
+                        <p className="mt-0.5 text-xs font-semibold text-koa-muted">
+                          {deck.mataKuliah} · {hafalCount}/{deck.kartu.length}{" "}
+                          hafal
+                        </p>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPendingDeleteDeck(deck)}
+                        aria-label={`Hapus set ${deck.judul}`}
+                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-koa-muted transition-colors hover:bg-koa-error-bg hover:text-koa-error-text cursor-pointer"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
                   );
                 })}
               </div>
@@ -427,6 +472,45 @@ export default function FlashcardPage() {
             </div>
           </div>
           )}
+
+          {/* Modal Konfirmasi Hapus Set Kartu */}
+          <KoaModal
+            open={Boolean(pendingDeleteDeck)}
+            title="Hapus set flashcard?"
+            subtitle="Semua kartu di dalam set ini akan dihapus permanen."
+            onClose={() => setPendingDeleteDeck(null)}
+            maxWidthClass="max-w-md"
+          >
+            {pendingDeleteDeck && (
+              <div className="space-y-4">
+                <div className="rounded-2xl border border-[#E99A95] bg-[#FDECEB] p-4 text-sm">
+                  <p className="font-bold text-koa-text">
+                    {pendingDeleteDeck.judul}
+                  </p>
+                  <p className="text-xs text-koa-muted">
+                    {pendingDeleteDeck.mataKuliah} ·{" "}
+                    {pendingDeleteDeck.kartu.length} kartu
+                  </p>
+                </div>
+                <div className="flex justify-end gap-2">
+                  <KoaButton
+                    variant="outline"
+                    onClick={() => setPendingDeleteDeck(null)}
+                  >
+                    Batal
+                  </KoaButton>
+                  <KoaButton
+                    variant="danger"
+                    isLoading={deletingDeck}
+                    loadingText="Menghapus..."
+                    onClick={confirmDeleteDeck}
+                  >
+                    Ya, hapus set
+                  </KoaButton>
+                </div>
+              </div>
+            )}
+          </KoaModal>
 
           {/* Modal Buat Set Kartu */}
           <KoaModal

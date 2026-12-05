@@ -43,5 +43,14 @@ export const createTugas = (
   body: Pick<TugasApi, "judul" | "tanggal" | "kategori">
 ) => request<TugasApi>("/tugas", { method: "POST", body: JSON.stringify(body) });
 
+export const updateTugas = (
+  id: number,
+  body: Partial<Pick<TugasApi, "judul" | "tanggal" | "kategori" | "selesai">>
+) =>
+  request<TugasApi>(`/tugas/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify(body),
+  });
+
 export const deleteTugas = (id: number) =>
   request<{ message: string }>(`/tugas/${id}`, { method: "DELETE" });

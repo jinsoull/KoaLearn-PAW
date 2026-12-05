@@ -56,6 +56,30 @@ export async function createKuisApi(payload: {
   });
 }
 
+export async function updateKuisApi(
+  kuisId: number,
+  payload: {
+    mata_kuliah: string;
+    judul: string;
+    soal: (Omit<QuizQuestion, "id" | "kunci"> & {
+      kunci: "A" | "B" | "C" | "D";
+    })[];
+  }
+): Promise<{ kuis: QuizSet }> {
+  return authedFetch<{ kuis: QuizSet }>(`/kuis/${kuisId}`, {
+    method: "PUT",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function deleteKuisApi(
+  kuisId: number
+): Promise<{ message: string }> {
+  return authedFetch<{ message: string }>(`/kuis/${kuisId}`, {
+    method: "DELETE",
+  });
+}
+
 export async function submitKuisApi(
   kuisId: number,
   jawaban: Record<number, "A" | "B" | "C" | "D">
@@ -105,6 +129,14 @@ export async function updateFlashcardStatusApi(
   return authedFetch<{ deck: FlashcardDeck }>(`/flashcard/${deckId}/status`, {
     method: "PATCH",
     body: JSON.stringify({ kartu_id: kartuId, hafal }),
+  });
+}
+
+export async function deleteFlashcardDeckApi(
+  deckId: number
+): Promise<{ message: string }> {
+  return authedFetch<{ message: string }>(`/flashcard/${deckId}`, {
+    method: "DELETE",
   });
 }
 

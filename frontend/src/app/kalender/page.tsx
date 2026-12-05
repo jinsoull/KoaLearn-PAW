@@ -1,19 +1,25 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { Plus } from "lucide-react";
+import { CheckCircle2, Plus, Trash2 } from "lucide-react";
 import { KoaAppShell } from "@/components/layout/KoaAppShell";
 import { KoaCard } from "@/components/ui/KoaCard";
 import { KoaButton } from "@/components/ui/KoaButton";
 import { KoaInput } from "@/components/ui/KoaInput";
 import { KoaModal } from "@/components/ui/KoaModal";
-import { createTugas, listTugas } from "@/lib/tugasApi";
+import {
+  createTugas,
+  deleteTugas,
+  listTugas,
+  updateTugas,
+} from "@/lib/tugasApi";
 
 interface CalendarEvent {
   id: number;
   judul: string;
   tanggal: string; // YYYY-MM-DD
   kategori: "Tugas" | "UTS" | "UAS";
+  selesai: boolean;
 }
 
 const BULAN_ID = [
@@ -55,6 +61,9 @@ export default function KalenderPage() {
   const [eventsLoading, setEventsLoading] = useState(true);
   const [eventsError, setEventsError] = useState("");
   const [saveError, setSaveError] = useState("");
+  const [busyEventId, setBusyEventId] = useState<number | null>(null);
+  const [pendingDeleteEvent, setPendingDeleteEvent] =
+    useState<CalendarEvent | null>(null);
 
   useEffect(() => {
     const now = new Date();
@@ -149,6 +158,44 @@ export default function KalenderPage() {
       setSaveError(
         err instanceof Error ? err.message : "Gagal menyimpan agenda."
       );
+    }
+  }
+
+  async function handleToggleSelesai(ev: CalendarEvent) {
+    if (busyEventId !== null) return;
+    setBusyEventId(ev.id);
+    setEventsError("");
+    try {
+      const updated = await updateTugas(ev.id, { selesai: !ev.selesai });
+      setEvents((prev) =>
+        prev.map((item) => (item.id === updated.id ? updated : item))
+      );
+    } catch (err) {
+      setEventsError(
+        err instanceof Error ? err.message : "Status tugas gagal diperbarui."
+      );
+    } finally {
+      setBusyEventId(null);
+    }
+  }
+
+  async function confirmDeleteEvent() {
+    if (!pendingDeleteEvent || busyEventId !== null) return;
+    setBusyEventId(pendingDeleteEvent.id);
+    setEventsError("");
+    try {
+      await deleteTugas(pendingDeleteEvent.id);
+      setEvents((prev) =>
+        prev.filter((item) => item.id !== pendingDeleteEvent.id)
+      );
+      setPendingDeleteEvent(null);
+    } catch (err) {
+      setEventsError(
+        err instanceof Error ? err.message : "Tugas gagal dihapus."
+      );
+      setPendingDeleteEvent(null);
+    } finally {
+      setBusyEventId(null);
     }
   }
 
@@ -295,46 +342,84 @@ export default function KalenderPage() {
                 {eventsLoading && (
                   <p className="text-sm text-koa-muted">Memuat agenda...</p>
                 )}
-                {events
-                  .filter(
+                {(() => {
+                  const dayEvents = events.filter(
                     (event) =>
                       event.tanggal ===
                       `${year}-${pad2(month + 1)}-${pad2(selectedDay)}`
-                  )
-                  .map((ev) => {
-                  const pillStyle =
-                    ev.kategori === "Tugas"
-                      ? "bg-[#DCF3E6] text-koa-green-dark"
-                      : ev.kategori === "UTS"
-                        ? "bg-[#FDF0D5] text-[#8E611B]"
-                        : "bg-[#FCE4E2] text-[#B83B35]";
-
-                  return (
-                    <div
-                      key={ev.id}
-                      className="flex items-center justify-between gap-2 rounded-2xl border border-koa-border px-4 py-3"
-                    >
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-bold text-koa-text">
-                          {ev.judul}
-                        </p>
-                        <p className="text-xs font-semibold text-koa-muted">
-                          {ev.kategori} · {formatDateID(ev.tanggal)}
-                        </p>
-                      </div>
-                      <span
-                        className={`shrink-0 rounded-full px-3 py-1 text-xs font-bold ${pillStyle}`}
-                      >
-                        {ev.kategori}
-                      </span>
-                    </div>
                   );
-                  })}
-                {!eventsLoading && !eventsError && events.length === 0 && (
-                  <p className="text-sm text-koa-muted">
-                    Belum ada agenda tersimpan.
-                  </p>
-                )}
+
+                  if (!eventsLoading && !eventsError && dayEvents.length === 0) {
+                    return (
+                      <p className="text-sm text-koa-muted">
+                        Tidak ada agenda pada tanggal ini.
+                      </p>
+                    );
+                  }
+
+                  return dayEvents.map((ev) => {
+                    const pillStyle = ev.selesai
+                      ? "bg-koa-panel text-koa-muted"
+                      : ev.kategori === "Tugas"
+                        ? "bg-[#DCF3E6] text-koa-green-dark"
+                        : ev.kategori === "UTS"
+                          ? "bg-[#FDF0D5] text-[#8E611B]"
+                          : "bg-[#FCE4E2] text-[#B83B35]";
+
+                    return (
+                      <div
+                        key={ev.id}
+                        className="flex items-center justify-between gap-2 rounded-2xl border border-koa-border px-3.5 py-3"
+                      >
+                        <button
+                          type="button"
+                          disabled={busyEventId !== null}
+                          onClick={() => void handleToggleSelesai(ev)}
+                          aria-label={`Tandai ${ev.judul} ${ev.selesai ? "belum selesai" : "selesai"}`}
+                          className="flex min-w-0 flex-1 items-center gap-2.5 text-left cursor-pointer disabled:opacity-50"
+                        >
+                          <CheckCircle2
+                            size={18}
+                            className={`shrink-0 transition-colors ${
+                              ev.selesai ? "text-koa-green" : "text-koa-border"
+                            }`}
+                          />
+                          <div className="min-w-0">
+                            <p
+                              className={`truncate text-sm font-bold ${
+                                ev.selesai
+                                  ? "text-koa-muted line-through"
+                                  : "text-koa-text"
+                              }`}
+                            >
+                              {ev.judul}
+                            </p>
+                            <p className="text-xs font-semibold text-koa-muted">
+                              {ev.selesai ? "Selesai · " : ""}
+                              {ev.kategori} · {formatDateID(ev.tanggal)}
+                            </p>
+                          </div>
+                        </button>
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          <span
+                            className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${pillStyle}`}
+                          >
+                            {ev.kategori}
+                          </span>
+                          <button
+                            type="button"
+                            disabled={busyEventId !== null}
+                            onClick={() => setPendingDeleteEvent(ev)}
+                            aria-label={`Hapus ${ev.judul}`}
+                            className="flex h-7 w-7 items-center justify-center rounded-lg text-koa-muted transition-colors hover:bg-koa-error-bg hover:text-koa-error-text cursor-pointer"
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  });
+                })()}
               </div>
 
               <KoaButton
@@ -354,6 +439,45 @@ export default function KalenderPage() {
               </KoaButton>
             </KoaCard>
           </div>
+
+          {/* Modal Konfirmasi Hapus Tugas */}
+          <KoaModal
+            open={Boolean(pendingDeleteEvent)}
+            title="Hapus tugas / ujian?"
+            subtitle="Agenda ini akan dihapus permanen dari kalender."
+            onClose={() => setPendingDeleteEvent(null)}
+            maxWidthClass="max-w-md"
+          >
+            {pendingDeleteEvent && (
+              <div className="space-y-4">
+                <div className="rounded-2xl border border-[#E99A95] bg-[#FDECEB] p-4 text-sm">
+                  <p className="font-bold text-koa-text">
+                    {pendingDeleteEvent.judul}
+                  </p>
+                  <p className="text-xs text-koa-muted">
+                    {pendingDeleteEvent.kategori} ·{" "}
+                    {formatDateID(pendingDeleteEvent.tanggal)}
+                  </p>
+                </div>
+                <div className="flex justify-end gap-2">
+                  <KoaButton
+                    variant="outline"
+                    onClick={() => setPendingDeleteEvent(null)}
+                  >
+                    Batal
+                  </KoaButton>
+                  <KoaButton
+                    variant="danger"
+                    isLoading={busyEventId === pendingDeleteEvent.id}
+                    loadingText="Menghapus..."
+                    onClick={() => void confirmDeleteEvent()}
+                  >
+                    Ya, hapus
+                  </KoaButton>
+                </div>
+              </div>
+            )}
+          </KoaModal>
 
           {/* Modal Tambah Tugas / Ujian */}
           <KoaModal
