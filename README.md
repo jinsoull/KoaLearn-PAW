@@ -30,7 +30,7 @@ Proyek Tugas Akhir **Pengembangan Aplikasi Web (PAW-A)**, **Kelompok 7**.
 | 2 | Register | Pendaftaran akun dengan validasi dan enkripsi password | CICI |
 | 3 | Dashboard/Beranda | Ringkasan skor kuis, jumlah materi, kartu hafal, menit Pomodoro, tugas terdekat, materi terakhir, dan streak | NAB |
 | 4 | Profil | Ubah data akun dan kustomisasi avatar koala (baju, border, animasi) | NAB |
-| 5 | Materi dan Mata Kuliah | Unggah dan preview PDF atau PNG (maks. 10 MB) per mata kuliah, pencarian, filter, bookmark | CICI, NAB |
+| 5 | Materi dan Mata Kuliah | Unggah (PDF atau PNG, maks. 10 MB) dan preview materi per mata kuliah, pencarian, filter, bookmark | CICI, NAB |
 | 6 | Kuis | Kuis pilihan ganda manual atau otomatis dari materi PDF dengan Gemini AI; skor otomatis dan riwayat | CIA |
 | 7 | Flashcard | Set kartu, balik kartu, tandai hafal atau belum hafal | CIA |
 | 8 | Task Tracker dan Kalender | Catat Tugas, UTS, dan UAS dengan tenggat dan status | SAM |
@@ -187,7 +187,7 @@ Pembagian tugas berikut sama dengan Laporan Bab I subbab 1.4.
 
 **Aisyah Berlianti Afriandi (CIA)**
 - **Front-end:** push dan penyempurnaan halaman aplikasi, meliputi edit dan hapus kuis dan flashcard, centang selesai dan hapus tugas pada kalender, pencegahan double-submit, tampilan akses admin ditolak (403), serta perapian dropdown Pomodoro dan konfirmasi hapus materi.
-- **Penyempurnaan UI/UX:** perbaikan dan penyesuaian rancangan di Figma.
+- **Penyempurnaan UI/UX:** merancang desain system, arsitektur informasi, user flow, dan beberapa tampilan high fidelity KoaLearn di Figma.
 - **Kuis:** form pembuatan kuis dan soal pilihan ganda, halaman mengerjakan kuis, penghitungan skor otomatis, dan riwayat skor.
 - **Flashcard:** pembuatan set kartu, tampilan kartu yang dapat dibalik, dan penandaan hafal atau belum hafal.
 - **Streak Belajar (data):** query penghitungan hari belajar berurutan dari riwayat kuis dan log belajar.
@@ -209,7 +209,7 @@ Pembagian tugas berikut sama dengan Laporan Bab I subbab 1.4.
 - **Manajemen project dan Dokumentasi:** pembuatan repository GitHub, penyusunan laporan, deskripsi fitur, dan lampiran.
 
 **Mauliddya Nabilla Tri Aprillyani (NAB)**
-- **Desain UI/UX:** mockup seluruh halaman di Figma, penentuan palet warna (abu, cokelat, hijau) dan font, serta perancangan komponen tombol, kartu, input, dan modal, termasuk maskot koala dan kustomisasi avatar.
+- **Desain UI/UX:** mendesain high-fidelity fitur KoaLearn di Figma termasuk prototype maskot koala dan kustomisasi avatar.
 - **Login dan Register:** rancangan tampilan halaman masuk dan daftar akun, termasuk panel branding dan pesan validasi.
 - **Dashboard/Home:** rancangan halaman ringkasan berisi kartu skor, jumlah materi, tugas terdekat, dan streak belajar.
 - **Halaman Profil:** rancangan tampilan profil, pengubahan data akun, dan pilihan baju, border, serta animasi avatar koala.
