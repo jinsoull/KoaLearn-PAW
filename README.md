@@ -30,7 +30,7 @@ Proyek Tugas Akhir **Pengembangan Aplikasi Web (PAW-A)**, **Kelompok 7**.
 | 2 | Register | Pendaftaran akun dengan validasi dan enkripsi password | CICI |
 | 3 | Dashboard/Beranda | Ringkasan skor kuis, jumlah materi, kartu hafal, menit Pomodoro, tugas terdekat, materi terakhir, dan streak | NAB |
 | 4 | Profil | Ubah data akun dan kustomisasi avatar koala (baju, border, animasi) | NAB |
-| 5 | Materi dan Mata Kuliah | Unggah dan preview PDF atau gambar per mata kuliah, pencarian, filter, bookmark | CICI, NAB |
+| 5 | Materi dan Mata Kuliah | Unggah dan preview PDF atau PNG (maks. 10 MB) per mata kuliah, pencarian, filter, bookmark | CICI, NAB |
 | 6 | Kuis | Kuis pilihan ganda manual atau otomatis dari materi PDF dengan Gemini AI; skor otomatis dan riwayat | CIA |
 | 7 | Flashcard | Set kartu, balik kartu, tandai hafal atau belum hafal | CIA |
 | 8 | Task Tracker dan Kalender | Catat Tugas, UTS, dan UAS dengan tenggat dan status | SAM |
