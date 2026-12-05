@@ -39,7 +39,7 @@ export default function PomodoroPage() {
   const [running, setRunning] = useState(false);
 
   const [matkul, setMatkul] = useState("");
-  const [targetFokus, setTargetFokus] = useState("Review Bab 4 Normalisasi");
+  const [targetFokus, setTargetFokus] = useState("");
   const [logs, setLogs] = useState<StudyLog[]>([]);
   const [activeSession, setActiveSession] = useState<{
     id: number;
@@ -360,7 +360,7 @@ export default function PomodoroPage() {
                 </datalist>
                 <KoaInput
                   label="Target fokus (opsional)"
-                  placeholder="Review Bab 4 Normalisasi"
+                  placeholder="Contoh: Review bab 4"
                   value={targetFokus}
                   onChange={(e) => setTargetFokus(e.target.value)}
                 />

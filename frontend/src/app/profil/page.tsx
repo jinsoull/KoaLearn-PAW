@@ -16,7 +16,13 @@ import {
   type OutfitId,
 } from "@/components/ui/KoalaAvatar";
 import { logoutRequest, type ApiError } from "@/lib/api";
-import { fetchProfile, updateAccount, updateAvatar } from "@/lib/profileApi";
+import {
+  fetchDashboardSummary,
+  fetchProfile,
+  updateAccount,
+  updateAvatar,
+} from "@/lib/profileApi";
+import { fetchStreakSummary } from "@/lib/studyApi";
 
 const OUTFITS: { id: OutfitId; label: string; locked?: string }[] = [
   { id: "none", label: "Tanpa baju" },
@@ -52,6 +58,17 @@ export default function ProfilPage() {
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
   const [saving, setSaving] = useState(false);
   const [account, setAccount] = useState<{ name: string; email: string } | null>(null);
+  const [skorKuis, setSkorKuis] = useState<number | null>(null);
+  const [streakAktif, setStreakAktif] = useState<number | null>(null);
+
+  useEffect(() => {
+    fetchDashboardSummary()
+      .then((res) => setSkorKuis(res.skor_kuis))
+      .catch(() => {});
+    fetchStreakSummary()
+      .then((res) => setStreakAktif(res.streak_aktif))
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     const saved = loadAvatarConfig();
@@ -196,7 +213,7 @@ export default function ProfilPage() {
                   {currentName}
                 </h2>
                 <p className="mt-1 text-xs font-semibold text-koa-muted">
-                  Skor 86 · streak 7 hari
+                  Skor {skorKuis ?? "—"} · streak {streakAktif ?? 0} hari
                 </p>
 
                 <div className="mt-4">
