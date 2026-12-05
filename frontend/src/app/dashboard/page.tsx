@@ -31,7 +31,14 @@ import {
   fetchProfile,
   type DashboardSummary,
 } from "@/lib/profileApi";
-import { fetchStreakSummary } from "@/lib/studyApi";
+import {
+  fetchFlashcardDecks,
+  fetchKuisList,
+  fetchStreakSummary,
+} from "@/lib/studyApi";
+import { createTugas, listTugas } from "@/lib/tugasApi";
+import { listMateri, setBookmark, type MateriDto } from "@/lib/materiApi";
+import type { FlashcardDeck, QuizSet } from "@/lib/studyData";
 
 interface JadwalItem {
   id: number;
@@ -40,11 +47,38 @@ interface JadwalItem {
   kategori: "Tugas" | "UTS" | "UAS";
 }
 
-const INITIAL_JADWAL: JadwalItem[] = [
-  { id: 1, judul: "Laporan praktikum", waktu: "Besok, 23:59", kategori: "Tugas" },
-  { id: 2, judul: "UTS Basis Data", waktu: "3 hari lagi", kategori: "UTS" },
-  { id: 3, judul: "UAS Web (PAW)", waktu: "2 minggu lagi", kategori: "UAS" },
-];
+// Tampilan awal minggu ini sebelum data dari server tiba (semua hari kosong).
+const EMPTY_WEEK: WeeklyDayItem[] = FIGMA_WEEKLY_DAYS.map((d) => ({
+  key: d.key,
+  label: d.label.replace(" · Hari ini", ""),
+  menit: 0,
+  selesai: false,
+  expression: "zzz" as const,
+}));
+
+function formatDeadlineLabel(dateStr: string): string {
+  if (!dateStr) return "Belum diatur";
+  const [year, month, day] = dateStr.slice(0, 10).split("-").map(Number);
+  const target = new Date(year, month - 1, day);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+
+  const diffDays = Math.round(
+    (target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24)
+  );
+
+  if (diffDays < 0) return "Sudah lewat";
+  if (diffDays === 0) return "Hari ini";
+  if (diffDays === 1) return "Besok";
+  if (diffDays <= 14) return `${diffDays} hari lagi`;
+
+  return target.toLocaleDateString("id-ID", { day: "numeric", month: "short" });
+}
+
+function formatUkuran(byte: number): string {
+  if (byte >= 1024 * 1024) return `${(byte / (1024 * 1024)).toFixed(1)} MB`;
+  return `${Math.max(1, Math.round(byte / 1024))} KB`;
+}
 
 function SleepyHeroKoala() {
   return (
@@ -126,11 +160,14 @@ function PeekingKoalaWidget({
 }
 
 export default function DashboardPage() {
-  const [weeklyDays, setWeeklyDays] =
-    useState<WeeklyDayItem[]>(FIGMA_WEEKLY_DAYS);
+  const [weeklyDays, setWeeklyDays] = useState<WeeklyDayItem[]>(EMPTY_WEEK);
   const [streakAktifApi, setStreakAktifApi] = useState<number | null>(null);
-  const [jadwalList, setJadwalList] = useState<JadwalItem[]>(INITIAL_JADWAL);
-  const [bookmarked, setBookmarked] = useState(true);
+  const [jadwalList, setJadwalList] = useState<JadwalItem[]>([]);
+  const [jadwalError, setJadwalError] = useState("");
+  const [savingJadwal, setSavingJadwal] = useState(false);
+  const [materiTerpilih, setMateriTerpilih] = useState<MateriDto | null>(null);
+  const [kuisTerbaru, setKuisTerbaru] = useState<QuizSet | null>(null);
+  const [deckTerbaru, setDeckTerbaru] = useState<FlashcardDeck | null>(null);
   const [avatarConfig, setAvatarConfig] = useState<KoalaAvatarConfig>(
     DEFAULT_AVATAR_CONFIG
   );
@@ -152,14 +189,35 @@ export default function DashboardPage() {
     fetchStreakSummary()
       .then((res) => {
         if (!active) return;
-        if (res.hari_tercapai > 0 && res.minggu_ini.length === 7) {
-          setWeeklyDays(res.minggu_ini);
-          setStreakAktifApi(res.streak_aktif);
-        }
+        if (res.minggu_ini.length === 7) setWeeklyDays(res.minggu_ini);
+        setStreakAktifApi(res.streak_aktif);
       })
       .catch(() => {
-        // Fallback ke tampilan default jika API belum aktif
+        // Server tidak terjangkau: biarkan tampilan kosong, bukan data palsu.
       });
+
+    loadJadwal();
+
+    listMateri()
+      .then((data) => {
+        if (!active) return;
+        // Utamakan materi yang di-bookmark, kalau tidak ada ambil yang terbaru.
+        const terbaru = [...data].sort((a, b) => b.id - a.id);
+        setMateriTerpilih(terbaru.find((m) => m.bookmarked) ?? terbaru[0] ?? null);
+      })
+      .catch(() => {});
+
+    fetchKuisList()
+      .then((res) => {
+        if (active) setKuisTerbaru(res.kuis[0] ?? null);
+      })
+      .catch(() => {});
+
+    fetchFlashcardDecks()
+      .then((res) => {
+        if (active) setDeckTerbaru(res.decks[0] ?? null);
+      })
+      .catch(() => {});
 
     return () => {
       active = false;
@@ -171,7 +229,6 @@ export default function DashboardPage() {
   const [modalOpen, setModalOpen] = useState(false);
   const [judulBaru, setJudulBaru] = useState("");
   const [tanggalBaru, setTanggalBaru] = useState("");
-  const [jamBaru, setJamBaru] = useState("23:59");
   const [kategoriBaru, setKategoriBaru] =
     useState<JadwalItem["kategori"]>("Tugas");
 
@@ -185,63 +242,65 @@ export default function DashboardPage() {
   }
 
   const achievedDays = weeklyDays.filter((d) => d.selesai).length;
-  const displayStreakCount = streakAktifApi ?? achievedDays + 1;
+  const displayStreakCount = streakAktifApi ?? 0;
 
-  function formatDeadlineLabel(dateStr: string, timeStr: string): string {
-    if (!dateStr) return "Belum diatur";
-    const [year, month, day] = dateStr.split("-").map(Number);
-    const target = new Date(year, month - 1, day);
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-
-    const diffDays = Math.round(
-      (target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24)
-    );
-    const jam = timeStr || "23:59";
-
-    if (diffDays === 0) return `Hari ini, ${jam}`;
-    if (diffDays === 1) return `Besok, ${jam}`;
-    if (diffDays > 1 && diffDays <= 14) return `${diffDays} hari lagi`;
-
-    return `${target.toLocaleDateString("id-ID", {
-      day: "numeric",
-      month: "short",
-    })}, ${jam}`;
-  }
-
-  function handleToggleDay(key: string) {
-    setWeeklyDays((prev) =>
-      prev.map((d) => {
-        if (d.key !== key) return d;
-        const nextSelesai = !d.selesai;
-        return {
-          ...d,
-          selesai: nextSelesai,
-          menit: nextSelesai ? (d.menit || 25) : 0,
-        };
+  // Ambil tugas milik user dari server: hanya yang belum selesai, terdekat dulu.
+  function loadJadwal() {
+    listTugas()
+      .then((rows) => {
+        const berikut = rows
+          .filter((t) => !t.selesai)
+          .sort((a, b) => a.tanggal.localeCompare(b.tanggal))
+          .slice(0, 5)
+          .map((t) => ({
+            id: t.id,
+            judul: t.judul,
+            waktu: formatDeadlineLabel(t.tanggal),
+            kategori: t.kategori,
+          }));
+        setJadwalList(berikut);
       })
-    );
+      .catch(() => {});
   }
 
-  function handleTambahJadwal(e: React.FormEvent) {
+  async function handleTambahJadwal(e: React.FormEvent) {
     e.preventDefault();
     if (!judulBaru.trim() || !tanggalBaru) return;
-    setJadwalList((prev) => [
-      {
-        id: Date.now(),
+    setSavingJadwal(true);
+    setJadwalError("");
+    try {
+      await createTugas({
         judul: judulBaru.trim(),
-        waktu: formatDeadlineLabel(tanggalBaru, jamBaru),
+        tanggal: tanggalBaru,
         kategori: kategoriBaru,
-      },
-      ...prev,
-    ]);
-    setJudulBaru("");
-    const tomorrow = new Date();
-    tomorrow.setDate(tomorrow.getDate() + 1);
-    setTanggalBaru(tomorrow.toISOString().split("T")[0]);
-    setJamBaru("23:59");
-    setKategoriBaru("Tugas");
-    setModalOpen(false);
+      });
+      loadJadwal();
+      setJudulBaru("");
+      const tomorrow = new Date();
+      tomorrow.setDate(tomorrow.getDate() + 1);
+      setTanggalBaru(tomorrow.toISOString().split("T")[0]);
+      setKategoriBaru("Tugas");
+      setModalOpen(false);
+    } catch (err) {
+      setJadwalError(
+        err instanceof Error ? err.message : "Tugas gagal disimpan."
+      );
+    } finally {
+      setSavingJadwal(false);
+    }
+  }
+
+  async function handleToggleBookmark() {
+    if (!materiTerpilih) return;
+    try {
+      await setBookmark(materiTerpilih.id);
+      setMateriTerpilih({
+        ...materiTerpilih,
+        bookmarked: !materiTerpilih.bookmarked,
+      });
+    } catch {
+      // abaikan: tombol tetap pada status terakhir dari server
+    }
   }
 
   const rightPanel = (
@@ -263,6 +322,11 @@ export default function DashboardPage() {
         </div>
 
         <div className="space-y-2.5">
+          {jadwalList.length === 0 && (
+            <p className="rounded-2xl border border-dashed border-koa-border bg-white px-3 py-4 text-center text-xs font-semibold text-koa-muted">
+              Belum ada tugas atau jadwal. Klik Tambah untuk mencatat deadline.
+            </p>
+          )}
           {jadwalList.map((item) => {
             const barColor =
               item.kategori === "Tugas"
@@ -527,16 +591,21 @@ export default function DashboardPage() {
                 <h2 className="font-display text-[18px] font-semibold text-koa-text">
                   Lanjutkan belajar
                 </h2>
-                <p className="mt-3 text-[15px] font-bold text-koa-text">
-                  Bab 4 - Normalisasi Basis Data.pdf
-                </p>
-                <p className="mt-1 text-xs font-semibold text-koa-muted">
-                  12 halaman · Basis Data · terakhir dibuka kemarin
-                </p>
-
-                <div className="mt-4 h-2 w-full overflow-hidden rounded-full bg-[#E3EBE4]">
-                  <div className="h-full w-[38%] rounded-full bg-koa-green" />
-                </div>
+                {materiTerpilih ? (
+                  <>
+                    <p className="mt-3 text-[15px] font-bold text-koa-text">
+                      {materiTerpilih.nama}
+                    </p>
+                    <p className="mt-1 text-xs font-semibold text-koa-muted">
+                      {materiTerpilih.mata_kuliah} · {materiTerpilih.tipe} ·{" "}
+                      {formatUkuran(materiTerpilih.ukuran)}
+                    </p>
+                  </>
+                ) : (
+                  <p className="mt-3 text-[13px] font-semibold leading-relaxed text-koa-muted">
+                    Belum ada materi. Unggah PDF pertamamu di halaman Materi.
+                  </p>
+                )}
               </div>
 
               <div className="mt-4 flex flex-wrap items-center gap-2">
@@ -544,19 +613,23 @@ export default function DashboardPage() {
                   href="/mata-kuliah"
                   className="inline-flex items-center rounded-full bg-koa-chip px-4 py-1.5 text-xs font-bold text-koa-green-dark transition-colors hover:bg-[#CBEED9]"
                 >
-                  Preview PDF
+                  {materiTerpilih ? "Buka materi" : "Ke halaman Materi"}
                 </Link>
-                <button
-                  type="button"
-                  onClick={() => setBookmarked((b) => !b)}
-                  className={`inline-flex items-center gap-1 rounded-full px-4 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
-                    bookmarked
-                      ? "bg-[#FDF0D5] text-[#6E4815]"
-                      : "bg-koa-panel text-koa-muted"
-                  }`}
-                >
-                  <span>{bookmarked ? "★ Bookmark" : "☆ Bookmark"}</span>
-                </button>
+                {materiTerpilih && (
+                  <button
+                    type="button"
+                    onClick={handleToggleBookmark}
+                    className={`inline-flex items-center gap-1 rounded-full px-4 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
+                      materiTerpilih.bookmarked
+                        ? "bg-[#FDF0D5] text-[#6E4815]"
+                        : "bg-koa-panel text-koa-muted"
+                    }`}
+                  >
+                    <span>
+                      {materiTerpilih.bookmarked ? "★ Bookmark" : "☆ Bookmark"}
+                    </span>
+                  </button>
+                )}
               </div>
             </KoaCard>
 
@@ -573,25 +646,29 @@ export default function DashboardPage() {
               <div className="mt-4 space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[13.5px] font-bold text-koa-text">
-                    Kuis Normalisasi (10 soal)
+                    {kuisTerbaru
+                      ? `${kuisTerbaru.judul} (${kuisTerbaru.soal.length} soal)`
+                      : "Belum ada kuis"}
                   </span>
                   <Link
                     href="/kuis"
-                    className="rounded-full bg-koa-chip px-4 py-1.5 text-xs font-bold text-koa-green-dark transition-colors hover:bg-[#CBEED9]"
+                    className="shrink-0 rounded-full bg-koa-chip px-4 py-1.5 text-xs font-bold text-koa-green-dark transition-colors hover:bg-[#CBEED9]"
                   >
-                    Mulai
+                    {kuisTerbaru ? "Mulai" : "Buat kuis"}
                   </Link>
                 </div>
 
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[13.5px] font-bold text-koa-text">
-                    Flashcard Basis Data (12/15)
+                    {deckTerbaru
+                      ? `${deckTerbaru.judul} (${deckTerbaru.kartu.filter((k) => k.hafal).length}/${deckTerbaru.kartu.length})`
+                      : "Belum ada flashcard"}
                   </span>
                   <Link
                     href="/flashcard"
-                    className="rounded-full bg-koa-chip px-4 py-1.5 text-xs font-bold text-koa-green-dark transition-colors hover:bg-[#CBEED9]"
+                    className="shrink-0 rounded-full bg-koa-chip px-4 py-1.5 text-xs font-bold text-koa-green-dark transition-colors hover:bg-[#CBEED9]"
                   >
-                    Belajar
+                    {deckTerbaru ? "Belajar" : "Buat set"}
                   </Link>
                 </div>
               </div>
@@ -599,7 +676,7 @@ export default function DashboardPage() {
           </div>
 
           {/* Jejak belajar minggu ini (7 stiker ekspresi Koala) */}
-          <WeeklyStreakCard days={weeklyDays} onToggleDay={handleToggleDay} />
+          <WeeklyStreakCard days={weeklyDays} />
 
           {/* Modal Tambah Tugas & Jadwal */}
           <KoaModal
@@ -616,22 +693,13 @@ export default function DashboardPage() {
                 onChange={(e) => setJudulBaru(e.target.value)}
                 required
               />
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <KoaInput
-                  label="Tanggal deadline"
-                  type="date"
-                  value={tanggalBaru}
-                  onChange={(e) => setTanggalBaru(e.target.value)}
-                  required
-                />
-                <KoaInput
-                  label="Jam"
-                  type="time"
-                  value={jamBaru}
-                  onChange={(e) => setJamBaru(e.target.value)}
-                  required
-                />
-              </div>
+              <KoaInput
+                label="Tanggal deadline"
+                type="date"
+                value={tanggalBaru}
+                onChange={(e) => setTanggalBaru(e.target.value)}
+                required
+              />
               <div>
                 <label className="mb-1.5 block text-[13px] font-bold text-koa-text">
                   Kategori
@@ -654,6 +722,12 @@ export default function DashboardPage() {
                 </div>
               </div>
 
+              {jadwalError && (
+                <p className="text-xs font-semibold text-[#B83B35]">
+                  {jadwalError}
+                </p>
+              )}
+
               <div className="flex justify-end gap-2 pt-2">
                 <KoaButton
                   type="button"
@@ -662,8 +736,8 @@ export default function DashboardPage() {
                 >
                   Batal
                 </KoaButton>
-                <KoaButton type="submit" variant="primary">
-                  Simpan Jadwal
+                <KoaButton type="submit" variant="primary" disabled={savingJadwal}>
+                  {savingJadwal ? "Menyimpan..." : "Simpan Jadwal"}
                 </KoaButton>
               </div>
             </form>

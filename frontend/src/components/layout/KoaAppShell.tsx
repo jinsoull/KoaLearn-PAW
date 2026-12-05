@@ -30,6 +30,7 @@ import {
   logoutRequest,
   type AuthUser,
 } from "@/lib/api";
+import { fetchStreakSummary } from "@/lib/studyApi";
 
 export interface NavItem {
   label: string;
@@ -236,7 +237,7 @@ interface KoaAppShellProps {
 }
 
 export function KoaAppShell({
-  streakCount = 7,
+  streakCount,
   rightPanel,
   cornerKoala,
   children,
@@ -249,6 +250,22 @@ export function KoaAppShell({
   );
   const [mobileOpen, setMobileOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
+  // Streak asli dari server (dipakai kalau halaman tidak mengirim streakCount).
+  const [streakApi, setStreakApi] = useState<number | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetchStreakSummary()
+      .then((res) => {
+        if (active) setStreakApi(res.streak_aktif);
+      })
+      .catch(() => {
+        // Server belum bisa dihubungi: tampilkan 0, bukan angka palsu.
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     const token = getAuthToken();
@@ -350,7 +367,7 @@ export function KoaAppShell({
             Streak kamu
           </p>
           <p className="mt-1 font-display text-[26px] font-semibold leading-none text-white">
-            {streakCount} hari
+            {streakCount ?? streakApi ?? 0} hari
           </p>
           <p className="mt-2 text-xs font-semibold text-koa-honey">
             Sedikit-sedikit, asal jalan.

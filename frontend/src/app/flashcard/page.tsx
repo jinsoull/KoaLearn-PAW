@@ -9,7 +9,6 @@ import { KoaButton } from "@/components/ui/KoaButton";
 import { KoaInput } from "@/components/ui/KoaInput";
 import { KoaModal } from "@/components/ui/KoaModal";
 import {
-  INITIAL_FLASHCARD_DECKS,
   type FlashcardDeck,
 } from "@/lib/studyData";
 import {
@@ -19,10 +18,8 @@ import {
 } from "@/lib/studyApi";
 
 export default function FlashcardPage() {
-  const [decks, setDecks] = useState<FlashcardDeck[]>(INITIAL_FLASHCARD_DECKS);
-  const [activeDeckId, setActiveDeckId] = useState<number>(
-    INITIAL_FLASHCARD_DECKS[0].id
-  );
+  const [decks, setDecks] = useState<FlashcardDeck[]>([]);
+  const [activeDeckId, setActiveDeckId] = useState<number>(0);
   const [cardIndex, setCardIndex] = useState(0);
   const [flipped, setFlipped] = useState(false);
   const [sessionDone, setSessionDone] = useState(false);
@@ -36,7 +33,7 @@ export default function FlashcardPage() {
   const [modalOpen, setModalOpen] = useState(false);
   const [createTab, setCreateTab] = useState<"manual" | "import">("manual");
   const [deckJudul, setDeckJudul] = useState("");
-  const [deckMatkul, setDeckMatkul] = useState("Basis Data");
+  const [deckMatkul, setDeckMatkul] = useState("");
   const [draftCards, setDraftCards] = useState<
     { depan: string; belakang: string }[]
   >([{ depan: "", belakang: "" }]);

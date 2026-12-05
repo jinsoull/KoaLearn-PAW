@@ -9,8 +9,6 @@ import { KoaButton } from "@/components/ui/KoaButton";
 import { KoaInput } from "@/components/ui/KoaInput";
 import { KoaModal } from "@/components/ui/KoaModal";
 import {
-  INITIAL_QUIZ_HISTORY,
-  INITIAL_QUIZ_SETS,
   type QuizHistoryItem,
   type QuizSet,
 } from "@/lib/studyData";
@@ -41,9 +39,8 @@ const createEmptyQuestion = (): DraftQuestion => ({
 });
 
 export default function KuisPage() {
-  const [quizSets, setQuizSets] = useState<QuizSet[]>(INITIAL_QUIZ_SETS);
-  const [history, setHistory] =
-    useState<QuizHistoryItem[]>(INITIAL_QUIZ_HISTORY);
+  const [quizSets, setQuizSets] = useState<QuizSet[]>([]);
+  const [history, setHistory] = useState<QuizHistoryItem[]>([]);
   const [loadingApi, setLoadingApi] = useState(true);
   const [apiAvailable, setApiAvailable] = useState(false);
   const [apiNotice, setApiNotice] = useState("");
@@ -71,7 +68,7 @@ export default function KuisPage() {
   // Modal Buat / Edit Kuis (mendukung banyak soal)
   const [createOpen, setCreateOpen] = useState(false);
   const [newTitle, setNewTitle] = useState("");
-  const [newMatkul, setNewMatkul] = useState("Basis Data");
+  const [newMatkul, setNewMatkul] = useState("");
   const [draftQuestions, setDraftQuestions] = useState<DraftQuestion[]>([
     createEmptyQuestion(),
   ]);
@@ -90,7 +87,7 @@ export default function KuisPage() {
       .catch(() => {
         if (!active) return;
         setApiAvailable(false);
-        setApiNotice("Backend belum aktif — contoh lokal ditampilkan, hasil tidak dapat disimpan.");
+        setApiNotice("Server tidak dapat dihubungi, data kuis tidak bisa dimuat. Coba muat ulang halaman.");
       })
       .finally(() => {
         if (active) setLoadingApi(false);

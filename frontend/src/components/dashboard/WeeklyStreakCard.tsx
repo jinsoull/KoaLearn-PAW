@@ -173,7 +173,7 @@ interface WeeklyStreakCardProps {
 export function WeeklyStreakCard({ days, onToggleDay }: WeeklyStreakCardProps) {
   const achievedCount = days.filter((d) => d.selesai).length;
   const todayItem = days.find((d) => d.isToday);
-  const todayMinutes = todayItem?.menit ?? 45;
+  const todayMinutes = todayItem?.menit ?? 0;
 
   return (
     <KoaCard className="p-6">
@@ -199,8 +199,7 @@ export function WeeklyStreakCard({ days, onToggleDay }: WeeklyStreakCardProps) {
               key={day.key}
               type="button"
               onClick={() => onToggleDay?.(day.key)}
-              title="Klik untuk ubah status harian"
-              className={`flex flex-col items-center justify-between rounded-2xl px-2 py-3 text-center transition-transform hover:-translate-y-0.5 cursor-pointer ${cardStyle}`}
+              className={`flex flex-col items-center justify-between rounded-2xl px-2 py-3 text-center ${onToggleDay ? "cursor-pointer transition-transform hover:-translate-y-0.5" : "cursor-default"} ${cardStyle}`}
             >
               <span
                 className={`text-[11px] font-bold ${
