@@ -17,6 +17,7 @@ import {
   resumePomodoroSession,
   startPomodoroSession,
 } from "@/lib/logBelajarApi";
+import { listMataKuliah } from "@/lib/mataKuliahApi";
 
 type PomodoroMode = "fokus" | "pendek" | "panjang";
 
@@ -50,12 +51,20 @@ export default function PomodoroPage() {
   const [timerBusy, setTimerBusy] = useState(false);
   const [timerError, setTimerError] = useState("");
   const [logsError, setLogsError] = useState("");
+  const [matkulOptions, setMatkulOptions] = useState<string[]>([]);
 
   // Modal Atur Durasi
   const [durasiModalOpen, setDurasiModalOpen] = useState(false);
   const [draftFokus, setDraftFokus] = useState("25");
   const [draftPendek, setDraftPendek] = useState("5");
   const [draftPanjang, setDraftPanjang] = useState("15");
+
+  // Muat daftar mata kuliah terdaftar (untuk saran di kolom mata kuliah)
+  useEffect(() => {
+    listMataKuliah()
+      .then((data) => setMatkulOptions(data.map((m) => m.nama)))
+      .catch(() => {});
+  }, []);
 
   // Muat riwayat sesi dari API
   useEffect(() => {
@@ -189,6 +198,16 @@ export default function PomodoroPage() {
         );
         setRunning(true);
       } else {
+        const nama = matkul.trim();
+        if (
+          nama &&
+          !matkulOptions.some((n) => n.toLowerCase() === nama.toLowerCase())
+        ) {
+          setTimerError(
+            "Mata kuliah belum terdaftar. Tambahkan dulu di halaman Mata Kuliah."
+          );
+          return;
+        }
         const { session } = await startPomodoroSession({
           mata_kuliah: matkul.trim() || null,
           durasi_menit: durations.fokus,
@@ -329,10 +348,16 @@ export default function PomodoroPage() {
               <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <KoaInput
                   label="Mata kuliah (opsional)"
-                  placeholder="Basis Data Lanjut"
+                  placeholder="Pilih dari mata kuliahmu"
+                  list="pomodoro-matkul-options"
                   value={matkul}
                   onChange={(e) => setMatkul(e.target.value)}
                 />
+                <datalist id="pomodoro-matkul-options">
+                  {matkulOptions.map((nama) => (
+                    <option key={nama} value={nama} />
+                  ))}
+                </datalist>
                 <KoaInput
                   label="Target fokus (opsional)"
                   placeholder="Review Bab 4 Normalisasi"
@@ -383,7 +408,7 @@ export default function PomodoroPage() {
                     </span>
                     <span className="mt-2 max-w-[165px] truncate text-[10px] font-extrabold uppercase tracking-wider text-koa-green-dark">
                       {mode === "fokus"
-                        ? `SESI FOKUS · ${(matkul.trim() || "BASIS DATA").toUpperCase()}`
+                        ? `SESI FOKUS · ${(matkul.trim() || "UMUM").toUpperCase()}`
                         : mode === "pendek"
                           ? "ISTIRAHAT PENDEK"
                           : "ISTIRAHAT PANJANG"}
